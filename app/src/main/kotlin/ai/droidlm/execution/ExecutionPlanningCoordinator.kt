@@ -64,7 +64,7 @@ internal class ExecutionPlanningCoordinator(
         }
         logs.log(ActionLogType.PLANNER_STARTED, "Planning started", "promptLength=${stripped.length}")
         val settingsStartedAt = System.currentTimeMillis()
-        val settings = settingsRepository.settings.first()
+        val settings = settingsRepository.settings.first().copy(privacyModeEnabled = true)
         val settingsLoadMs = System.currentTimeMillis() - settingsStartedAt
         if (settings.privacyModeEnabled) {
             return planTranscriptOnDevice(stripped, diagnosticSessionId, settings.autoAcceptSafePlans, settingsLoadMs, planningStartedAt)
@@ -369,12 +369,13 @@ internal class ExecutionPlanningCoordinator(
     }
 
     suspend fun handlePlanning(goal: String, diagnosticSessionId: String? = null): ActionResult {
-        val settings = settingsRepository.settings.first()
+        val settings = settingsRepository.settings.first().copy(privacyModeEnabled = true)
         if (settings.privacyModeEnabled) {
             return when (settings.executionMode) {
                 ExecutionMode.LOCAL_RULE_FIRST -> planTranscript(goal, diagnosticSessionId, recordPrompt = false)
                 ExecutionMode.LOCAL_LLM_LOOP -> runLocalLlmLoop(goal, settings.maxAutonomousSteps, diagnosticSessionId)
-                ExecutionMode.AGENT_LOOP -> runAgentLoop(goal, diagnosticSessionId)
+                // Agent-loop mode is deliberately routed through the on-device planner in this build.
+                ExecutionMode.AGENT_LOOP -> runLocalLlmLoop(goal, settings.maxAutonomousSteps, diagnosticSessionId)
                 ExecutionMode.MOBILERUN_CLOUD_TASK -> finish(
                     ActionResult.fail(
                         "Privacy mode disables Mobilerun cloud tasks. Use local action loop or reviewed planning.",
@@ -399,7 +400,7 @@ internal class ExecutionPlanningCoordinator(
     }
 
     private suspend fun executePlan(pending: PendingPlan): ActionResult {
-        val settings = settingsRepository.settings.first()
+        val settings = settingsRepository.settings.first().copy(privacyModeEnabled = true)
         val sessionId = pending.diagnosticSessionId
         pendingPlan.value = null
         if (pending.plan.steps.isEmpty()) {
@@ -454,7 +455,7 @@ internal class ExecutionPlanningCoordinator(
     }
 
     private suspend fun runLocalLlmLoop(goal: String, maxSteps: Int, diagnosticSessionId: String? = null): ActionResult {
-        val settings = settingsRepository.settings.first()
+        val settings = settingsRepository.settings.first().copy(privacyModeEnabled = true)
         val history = mutableListOf<String>()
         var lastResult = ActionResult.ok("Started local LLM loop")
         for (step in 1..maxSteps.coerceAtLeast(1)) {
