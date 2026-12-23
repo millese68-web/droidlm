@@ -246,20 +246,22 @@ class DroidLMAccessibilityService : AccessibilityService() {
     fun findFocusedEditableTarget(): EditableTarget? {
         refreshNodeCache()
         return nodeCache.entries
-            .firstOrNull { (_, node) -> node.isFocused && isEditableNode(node) }
+            .firstOrNull { (_, node) -> !node.isPassword && node.isFocused && isEditableNode(node) }
             ?.let { (id, node) -> node.toEditableTarget(id) }
     }
 
     fun findEditableTargets(): List<EditableTarget> {
         refreshNodeCache()
         return nodeCache.entries
-            .filter { (_, node) -> isEditableNode(node) }
+            .filter { (_, node) -> !node.isPassword && isEditableNode(node) }
             .map { (id, node) -> node.toEditableTarget(id) }
     }
 
     fun getNodeText(nodeId: String): String? {
         refreshNodeCache()
-        return nodeCache[nodeId]?.text?.toString()
+        val node = nodeCache[nodeId] ?: return null
+        if (node.isPassword) return null
+        return node.text?.toString()
     }
 
     fun getNodeSelection(nodeId: String): Pair<Int, Int>? {
