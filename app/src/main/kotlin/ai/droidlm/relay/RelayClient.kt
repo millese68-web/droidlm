@@ -156,7 +156,8 @@ class RelayClient(
     private val diagnostics: SpeechDiagnosticsLogger? = null,
     private val firebaseIdTokenProvider: suspend (forceRefresh: Boolean) -> FirebaseBearerTokenResult = {
         FirebaseBearerTokenResult.Unavailable("Sign in to continue", "AUTH_TOKEN_MISSING")
-    }
+    },
+    private val networkEnabled: Boolean = true
 ) {
     suspend fun health(baseUrl: String): RelayCallResult<Boolean> {
         val normalized = normalizeBaseUrl(baseUrl) ?: return RelayCallResult.Failure("Relay URL is not configured", "NO_RELAY_URL")
@@ -632,7 +633,9 @@ class RelayClient(
         )
     }
 
-    private suspend fun <T> execute(request: Request, parser: (String) -> T): RelayCallResult<T> = withContext(Dispatchers.IO) {
+    private suspend fun <T> execute(request: Request, parser: (String) -> T): RelayCallResult<T> {
+        if (!networkEnabled) return RelayCallResult.Failure("Network requests are disabled in this local-only build", "LOCAL_ONLY_NETWORK_BLOCKED")
+        return withContext(Dispatchers.IO) {
         val startedAt = System.currentTimeMillis()
         val endpoint = request.url.encodedPath
         diagnostics?.record(
@@ -684,6 +687,7 @@ class RelayClient(
                     }
                 }
             })
+        }
         }
     }
 

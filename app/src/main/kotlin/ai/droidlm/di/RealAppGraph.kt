@@ -64,6 +64,7 @@ class RealAppGraph(
     override val debugLogStore = DebugLogStore(application, settingsRepository, actionLogRepository, speechDiagnosticsLogger)
     override val relayClient = RelayClient(
         diagnostics = speechDiagnosticsLogger,
+        networkEnabled = false,
         firebaseIdTokenProvider = { forceRefresh ->
             when (val token = authRepository.currentIdTokenResult(forceRefresh)) {
                 is AuthTokenResult.Success -> FirebaseBearerTokenResult.Success(token.token)
@@ -92,7 +93,7 @@ class RealAppGraph(
         }
     )
     override val allowlistRepository = AllowlistRepository(authRepository, relayClient, actionLogRepository)
-    override val openAiClient = OpenAiClient(debugLogStore = debugLogStore, networkDiagnostics = NetworkDiagnostics(application))
+    override val openAiClient = OpenAiClient(debugLogStore = debugLogStore, networkDiagnostics = NetworkDiagnostics(application), networkEnabled = false)
     override val onDevicePlanner = OnDevicePlanner(application, actionLogRepository)
     override val portalController: PortalController = PortalRuntimeOverrides.controller
         ?: AccessibilityPortalController(application, actionLogRepository, accessibilityRuntime)

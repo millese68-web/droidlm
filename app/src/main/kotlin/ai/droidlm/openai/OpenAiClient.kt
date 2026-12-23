@@ -50,7 +50,8 @@ class OpenAiClient(
         .build(),
     private val endpointProvider: () -> String = { OpenAiRuntimeOverrides.chatCompletionsEndpoint ?: DEFAULT_ENDPOINT },
     private val debugLogStore: DebugLogStore? = null,
-    private val networkDiagnostics: NetworkDiagnostics? = null
+    private val networkDiagnostics: NetworkDiagnostics? = null,
+    private val networkEnabled: Boolean = true
 ) {
     private val relayJsonParser = RelayClient()
     private val agentJsonParser = AgentJsonParser()
@@ -327,7 +328,9 @@ class OpenAiClient(
         request: Request,
         endpoint: String,
         parser: (String) -> ParsedChat<T>
-    ): RelayCallResult<T> = withContext(Dispatchers.IO) {
+    ): RelayCallResult<T> {
+        if (!networkEnabled) return RelayCallResult.Failure("OpenAI network requests are disabled in this local-only build", "LOCAL_ONLY_NETWORK_BLOCKED")
+        return withContext(Dispatchers.IO) {
         val startedAt = System.currentTimeMillis()
         var httpStatus: Int? = null
         var rawResponse: String? = null
@@ -397,6 +400,7 @@ class OpenAiClient(
             connectivityFields = networkDiagnostics?.connectivityFields(endpoint)
         )
         result
+        }
     }
 
     private fun <T> parseAssistantContent(
