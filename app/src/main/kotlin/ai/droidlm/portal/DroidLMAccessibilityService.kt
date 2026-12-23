@@ -112,24 +112,8 @@ class DroidLMAccessibilityService : AccessibilityService() {
 
     suspend fun tap(x: Int, y: Int): ActionResult = blockedReadonlyAction("TAP")
 
-    suspend fun tapNode(nodeId: String): ActionResult {
-        return blockedReadonlyAction("TAP_NODE")
-        refreshNodeCache()
-        val node = nodeCache[nodeId] ?: return ActionResult.fail("Node is no longer available: $nodeId", "NODE_NOT_FOUND")
-        val clickTarget = tapCandidates(node).firstOrNull { candidate ->
-            hasAction(candidate, AccessibilityNodeInfo.ACTION_CLICK) && candidate.isEnabled && candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        }
-        if (clickTarget != null) {
-            val suffix = if (clickTarget === node) "" else " via nearest tappable parent"
-            return ActionResult.ok("Clicked node $nodeId$suffix")
-        }
-        val rect = tapCandidates(node).firstNotNullOfOrNull { candidate ->
-            val bounds = tappableBounds(candidate)
-            if (bounds != null && (candidate === node || isTappableNode(candidate))) bounds else null
-        }
-        if (rect == null) return ActionResult.fail("Node has no tappable bounds: $nodeId", "NODE_BOUNDS_MISSING")
-        return tap(rect.centerX(), rect.centerY())
-    }
+    suspend fun tapNode(nodeId: String): ActionResult =
+        blockedReadonlyAction("TAP_NODE")
 
     fun focusNode(nodeId: String): ActionResult {
         return blockedReadonlyAction("FOCUS_NODE")
