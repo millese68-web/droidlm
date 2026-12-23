@@ -2,6 +2,7 @@ package ai.droidlm.execution
 
 import ai.droidlm.intent.DroidLmAction
 import ai.droidlm.intent.ScrollDirection
+import ai.droidlm.intent.displayName
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
