@@ -113,16 +113,7 @@ class DroidLMAccessibilityService : AccessibilityService() {
     suspend fun tapNode(nodeId: String): ActionResult =
         blockedReadonlyAction("TAP_NODE")
 
-    fun focusNode(nodeId: String): ActionResult {
-        return blockedReadonlyAction("FOCUS_NODE")
-        refreshNodeCache()
-        val node = nodeCache[nodeId] ?: return ActionResult.fail("Node is no longer available: $nodeId", "NODE_NOT_FOUND")
-        return if (node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)) {
-            ActionResult.ok("Focused node $nodeId")
-        } else {
-            ActionResult.fail("Node did not accept focus: $nodeId", "FOCUS_NODE_FAILED")
-        }
-    }
+    fun focusNode(nodeId: String): ActionResult = blockedReadonlyAction("FOCUS_NODE")
 
 
     suspend fun longPress(x: Int, y: Int, durationMs: Int): ActionResult = blockedReadonlyAction("LONG_PRESS")
@@ -130,32 +121,9 @@ class DroidLMAccessibilityService : AccessibilityService() {
     suspend fun swipe(startX: Int, startY: Int, endX: Int, endY: Int, durationMs: Int): ActionResult =
         blockedReadonlyAction("SWIPE")
 
-    suspend fun tapText(text: String, role: String? = null, containerNodeId: String? = null): ActionResult {
-        return blockedReadonlyAction("TAP_TEXT")
-        refreshNodeCache()
-        val match = findBestMatchingNodeId(text, role, containerNodeId)
-            ?: return ActionResult.fail("Could not find visible text: $text", "TEXT_NOT_FOUND")
-        return tapNode(match)
-    }
+    suspend fun tapText(text: String, role: String? = null, containerNodeId: String? = null): ActionResult = blockedReadonlyAction("TAP_TEXT")
 
-    suspend fun longPressNode(nodeId: String? = null, text: String? = null, durationMs: Int = 600): ActionResult {
-        return blockedReadonlyAction("LONG_PRESS_NODE")
-        refreshNodeCache()
-        val resolvedNodeId = nodeId
-            ?: text?.let { findBestMatchingNodeId(it, role = null, containerNodeId = null) }
-            ?: return ActionResult.fail("Long press target was not provided", "LONG_PRESS_TARGET_MISSING")
-        val node = nodeCache[resolvedNodeId] ?: return ActionResult.fail("Node is no longer available: $resolvedNodeId", "NODE_NOT_FOUND")
-        val longClickTarget = tapCandidates(node).firstOrNull { candidate ->
-            hasAction(candidate, AccessibilityNodeInfo.ACTION_LONG_CLICK) && candidate.isEnabled && candidate.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)
-        }
-        if (longClickTarget != null) {
-            val suffix = if (longClickTarget === node) "" else " via actionable parent"
-            return ActionResult.ok("Long-clicked ${text ?: resolvedNodeId}$suffix")
-        }
-        val bounds = tapCandidates(node).firstNotNullOfOrNull { tappableBounds(it) }
-            ?: return ActionResult.fail("Node has no tappable bounds: $resolvedNodeId", "NODE_BOUNDS_MISSING")
-        return longPress(bounds.centerX(), bounds.centerY(), durationMs)
-    }
+    suspend fun longPressNode(nodeId: String? = null, text: String? = null, durationMs: Int = 600): ActionResult = blockedReadonlyAction("LONG_PRESS_NODE")
 
     suspend fun scroll(direction: ScrollDirection, targetNodeId: String? = null, untilText: String? = null): ActionResult {
         if (direction != ScrollDirection.UP && direction != ScrollDirection.DOWN) {
@@ -203,123 +171,19 @@ class DroidLMAccessibilityService : AccessibilityService() {
         return ActionResult.fail("Timed out waiting for the Android UI to update", "WAIT_FOR_UI_TIMEOUT")
     }
 
-    fun pressImeAction(action: ImeActionType): ActionResult {
-        return blockedReadonlyAction("PRESS_IME_ACTION")
-        refreshNodeCache()
-        val focused = nodeCache.values.firstOrNull { it.isFocused && isEditableNode(it) }
-            ?: return ActionResult.fail("No focused editable field found", "NO_EDITABLE_FOCUS")
-        if (action == ImeActionType.NEXT) {
-            val editables = nodeCache.entries.filter { (_, node) -> isEditableNode(node) }
-            val currentIndex = editables.indexOfFirst { (_, node) -> node === focused }
-            val next = editables.getOrNull(currentIndex + 1)
-            if (next != null && next.value.performAction(AccessibilityNodeInfo.ACTION_FOCUS)) {
-                return ActionResult.ok("Moved to the next field")
-            }
-        }
-        val imeActionId = optionalAccessibilityActionId("ACTION_IME_ENTER")
-        if (imeActionId != null && focused.performAction(imeActionId)) {
-            return ActionResult.ok("Pressed ${action.name.lowercase()} on the keyboard")
-        }
-        return if (inputTextAtCurrentCursor("\n").success) {
-            ActionResult.ok("Inserted an enter keypress")
-        } else {
-            ActionResult.fail("The focused field did not accept the requested keyboard action", "IME_ACTION_FAILED")
-        }
-    }
+    fun pressImeAction(action: ImeActionType): ActionResult = blockedReadonlyAction("PRESS_IME_ACTION")
 
-    suspend fun dialogAction(buttonText: String? = null, role: DialogButtonRole? = null): ActionResult {
-        return blockedReadonlyAction("DIALOG_ACTION")
-        if (!buttonText.isNullOrBlank()) return tapText(buttonText, role = "button")
-        refreshNodeCache()
-        if (role == DialogButtonRole.DISMISS) {
-            val dismissNode = nodeCache.values.firstOrNull { hasAction(it, DISMISS_ACTION_ID ?: -1) }
-            if (dismissNode != null && dismissNode.performAction(DISMISS_ACTION_ID ?: -1)) {
-                return ActionResult.ok("Dismissed the dialog")
-            }
-        }
-        val labels = dialogLabels(role)
-        return labels.firstNotNullOfOrNull { label ->
-            val result = tapText(label, role = "button")
-            result.takeIf { it.success }
-        } ?: ActionResult.fail("Could not find a matching dialog action", "DIALOG_ACTION_NOT_FOUND")
-    }
+    suspend fun dialogAction(buttonText: String? = null, role: DialogButtonRole? = null): ActionResult = blockedReadonlyAction("DIALOG_ACTION")
 
-    suspend fun openMenu(menu: MenuType): ActionResult {
-        return blockedReadonlyAction("OPEN_MENU")
-        val labels = when (menu) {
-            MenuType.OVERFLOW -> listOf("More options", "More", "Menu")
-            MenuType.NAVIGATION_DRAWER -> listOf("Open navigation drawer", "Navigation drawer", "Menu")
-            MenuType.CONTEXT -> listOf("More options", "Context menu", "Menu")
-        }
-        return labels.firstNotNullOfOrNull { label ->
-            val result = tapText(label, role = "menu")
-            result.takeIf { it.success }
-        } ?: ActionResult.fail("Could not find the requested menu", "MENU_NOT_FOUND")
-    }
+    suspend fun openMenu(menu: MenuType): ActionResult = blockedReadonlyAction("OPEN_MENU")
 
-    suspend fun selectTab(label: String): ActionResult {
-        return blockedReadonlyAction("SELECT_TAB")
-        refreshNodeCache()
-        val match = findBestMatchingNodeId(label, role = "tab", containerNodeId = null)
-            ?: return ActionResult.fail("Could not find a visible tab named $label", "TAB_NOT_FOUND")
-        val node = nodeCache[match]
-        if (node?.isSelected == true) return ActionResult.ok("Tab $label is already selected")
-        return tapNode(match)
-    }
+    suspend fun selectTab(label: String): ActionResult = blockedReadonlyAction("SELECT_TAB")
 
-    suspend fun setToggle(label: String? = null, nodeId: String? = null, value: Boolean): ActionResult {
-        return blockedReadonlyAction("SET_TOGGLE")
-        refreshNodeCache()
-        val resolvedNodeId = nodeId ?: label?.let { findBestMatchingNodeId(it, role = "toggle", containerNodeId = null) }
-            ?: return ActionResult.fail("Could not find the requested toggle", "TOGGLE_NOT_FOUND")
-        val node = nodeCache[resolvedNodeId] ?: return ActionResult.fail("Node is no longer available: $resolvedNodeId", "NODE_NOT_FOUND")
-        if (node.isCheckable && node.isChecked == value) return ActionResult.ok("Toggle is already ${if (value) "on" else "off"}")
-        return tapNode(resolvedNodeId)
-    }
+    suspend fun setToggle(label: String? = null, nodeId: String? = null, value: Boolean): ActionResult = blockedReadonlyAction("SET_TOGGLE")
 
-    suspend fun expandCollapse(label: String? = null, nodeId: String? = null, expanded: Boolean): ActionResult {
-        return blockedReadonlyAction("EXPAND_COLLAPSE")
-        refreshNodeCache()
-        val resolvedNodeId = nodeId ?: label?.let { findBestMatchingNodeId(it, role = null, containerNodeId = null) }
-            ?: return ActionResult.fail("Could not find the requested section", "SECTION_NOT_FOUND")
-        val node = nodeCache[resolvedNodeId] ?: return ActionResult.fail("Node is no longer available: $resolvedNodeId", "NODE_NOT_FOUND")
-        val description = nodeStateDescription(node)
-        if (expanded && description.contains("expanded")) return ActionResult.ok("Section is already expanded")
-        if (!expanded && description.contains("collapsed")) return ActionResult.ok("Section is already collapsed")
-        val actionId = if (expanded) EXPAND_ACTION_ID else COLLAPSE_ACTION_ID
-        if (actionId != null) {
-            val target = tapCandidates(node).firstOrNull { candidate -> hasAction(candidate, actionId) && candidate.performAction(actionId) }
-            if (target != null) return ActionResult.ok(if (expanded) "Expanded the section" else "Collapsed the section")
-        }
-        return tapNode(resolvedNodeId)
-    }
+    suspend fun expandCollapse(label: String? = null, nodeId: String? = null, expanded: Boolean): ActionResult = blockedReadonlyAction("EXPAND_COLLAPSE")
 
-    suspend fun setSlider(label: String? = null, nodeId: String? = null, value: Float? = null, percent: Int? = null): ActionResult {
-        return blockedReadonlyAction("SET_SLIDER")
-        refreshNodeCache()
-        val resolvedNodeId = nodeId ?: label?.let { findBestMatchingNodeId(it, role = "slider", containerNodeId = null) }
-            ?: return ActionResult.fail("Could not find the requested slider", "SLIDER_NOT_FOUND")
-        val node = nodeCache[resolvedNodeId] ?: return ActionResult.fail("Node is no longer available: $resolvedNodeId", "NODE_NOT_FOUND")
-        val progressTarget = tapCandidates(node).firstOrNull { candidate -> hasAction(candidate, SET_PROGRESS_ACTION_ID ?: -1) }
-            ?: return ActionResult.fail("The slider does not support direct progress changes", "SET_PROGRESS_UNSUPPORTED")
-        val range = progressTarget.rangeInfo
-        val resolvedValue = when {
-            percent != null && range != null -> range.min + (range.max - range.min) * (percent.coerceIn(0, 100) / 100f)
-            value != null && range != null && value in 0f..1f && range.max > 1f -> range.min + (range.max - range.min) * value
-            value != null && range != null -> value.coerceIn(range.min, range.max)
-            percent != null -> percent.coerceIn(0, 100) / 100f
-            value != null -> value
-            else -> return ActionResult.fail("SET_SLIDER requires a value or percent", "SET_PROGRESS_MISSING_VALUE")
-        }
-        val args = Bundle().apply {
-            putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, resolvedValue)
-        }
-        return if (progressTarget.performAction(SET_PROGRESS_ACTION_ID ?: -1, args)) {
-            ActionResult.ok("Adjusted the slider")
-        } else {
-            ActionResult.fail("The slider did not accept the requested value", "SET_PROGRESS_FAILED")
-        }
-    }
+    suspend fun setSlider(label: String? = null, nodeId: String? = null, value: Float? = null, percent: Int? = null): ActionResult = blockedReadonlyAction("SET_SLIDER")
 
     suspend fun refresh(targetNodeId: String? = null): ActionResult =
         blockedReadonlyAction("REFRESH")
@@ -406,60 +270,13 @@ class DroidLMAccessibilityService : AccessibilityService() {
         return if (start >= 0 && end >= 0) start to end else null
     }
 
-    fun performSetSelection(nodeId: String, start: Int, end: Int): ActionResult {
-        return blockedReadonlyAction("SET_SELECTION")
-        refreshNodeCache()
-        val node = nodeCache[nodeId] ?: return ActionResult.fail("Editable node is no longer available", "NODE_NOT_FOUND")
-        val args = Bundle().apply {
-            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, start)
-            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, end)
-        }
-        return if (node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, args)) {
-            ActionResult.ok("Set selection to $start..$end")
-        } else {
-            ActionResult.fail("Node did not accept selection change", "SET_SELECTION_FAILED")
-        }
-    }
+    fun performSetSelection(nodeId: String, start: Int, end: Int): ActionResult = blockedReadonlyAction("SET_SELECTION")
 
-    fun performSetText(nodeId: String, text: String): ActionResult {
-        return blockedReadonlyAction("SET_TEXT")
-        refreshNodeCache()
-        val node = nodeCache[nodeId] ?: return ActionResult.fail("Editable node is no longer available", "NODE_NOT_FOUND")
-        return performSetTextForNode(node, text)
-    }
+    fun performSetText(nodeId: String, text: String): ActionResult = blockedReadonlyAction("SET_TEXT")
 
-    fun inputTextAtCurrentCursor(text: String): ActionResult {
-        return blockedReadonlyAction("INSERT_TEXT")
-        refreshNodeCache()
-        val focused = nodeCache.values.firstOrNull { it.isFocused && isEditableNode(it) }
-            ?: nodeCache.values.firstOrNull { isEditableNode(it) }?.also { it.performAction(AccessibilityNodeInfo.ACTION_FOCUS) }
-            ?: return ActionResult.fail("No editable field is focused", "NO_EDITABLE_FOCUS")
-        val existing = focused.text?.toString().orEmpty()
-        val start = focused.textSelectionStart.takeIf { it >= 0 } ?: existing.length
-        val end = focused.textSelectionEnd.takeIf { it >= 0 } ?: start
-        val safeStart = start.coerceIn(0, existing.length)
-        val safeEnd = end.coerceIn(safeStart, existing.length)
-        val newText = existing.substring(0, safeStart) + text + existing.substring(safeEnd)
-        val setText = performSetTextForNode(focused, newText)
-        if (!setText.success) return setText
-        focused.performAction(
-            AccessibilityNodeInfo.ACTION_SET_SELECTION,
-            Bundle().apply {
-                val cursor = safeStart + text.length
-                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, cursor)
-                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, cursor)
-            }
-        )
-        return ActionResult.ok("Inserted text at cursor")
-    }
+    fun inputTextAtCurrentCursor(text: String): ActionResult = blockedReadonlyAction("INSERT_TEXT")
 
-    fun setFocusedText(text: String): ActionResult {
-        return blockedReadonlyAction("TYPE_TEXT")
-        refreshNodeCache()
-        val focused = nodeCache.values.firstOrNull { it.isFocused && isEditableNode(it) }
-            ?: return ActionResult.fail("No editable field is focused", "NO_EDITABLE_FOCUS")
-        return performSetTextForNode(focused, text)
-    }
+    fun setFocusedText(text: String): ActionResult = blockedReadonlyAction("TYPE_TEXT")
 
     private fun performSetTextForNode(node: AccessibilityNodeInfo, text: String): ActionResult {
         if (!hasAction(node, AccessibilityNodeInfo.ACTION_SET_TEXT)) {
