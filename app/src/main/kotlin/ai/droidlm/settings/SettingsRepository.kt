@@ -61,7 +61,7 @@ class SettingsRepository(private val context: Context) {
         DroidLmSettings(
             openAiApiKeyConfigured = hasOpenAiApiKey(),
             openAiModel = preferences[Keys.openAiModel] ?: "gpt-5.4-nano",
-            privacyModeEnabled = preferences[Keys.privacyModeEnabled] ?: false,
+            privacyModeEnabled = true,
             wakePhrase = preferences[Keys.wakePhrase] ?: "DroidLM",
             transcriptionProvider = androidSpeechTranscriptionProvider(preferences[Keys.transcriptionProvider]),
             preferOfflineSpeechRecognition = preferences[Keys.preferOfflineSpeechRecognition] ?: true,
@@ -87,7 +87,7 @@ class SettingsRepository(private val context: Context) {
             maxAgentToolCalls = preferences[Keys.maxAgentToolCalls] ?: 12,
             requireRiskConfirmation = preferences[Keys.requireRiskConfirmation] ?: true,
             onDeviceOcrEnabled = true,
-            cloudScreenshotAnalysisEnabled = preferences[Keys.cloudScreenshotAnalysisEnabled] ?: false,
+            cloudScreenshotAnalysisEnabled = false,
             debugLoggingEnabled = preferences[Keys.debugLoggingEnabled]
                 ?: (preferences[Keys.legacyDebugScreenshotRetention] == true ||
                     preferences[Keys.legacyDebugAudioRetention] == true ||
@@ -101,7 +101,7 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun updateOpenAiModel(value: String) = editString(Keys.openAiModel, value.trim().ifBlank { "gpt-5.4-nano" })
-    suspend fun updatePrivacyModeEnabled(value: Boolean) = editBoolean(Keys.privacyModeEnabled, value)
+    suspend fun updatePrivacyModeEnabled(@Suppress("UNUSED_PARAMETER") value: Boolean) = Unit
     suspend fun updateWakePhrase(value: String) = editString(Keys.wakePhrase, value.ifBlank { "DroidLM" })
     suspend fun updateTranscriptionProvider(value: TranscriptionProvider) = editString(Keys.transcriptionProvider, value.name)
     suspend fun updatePreferOfflineSpeechRecognition(value: Boolean) = editBoolean(Keys.preferOfflineSpeechRecognition, value)
@@ -126,7 +126,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun updateMaxAgentToolCalls(value: Int) = context.settingsDataStore.edit { it[Keys.maxAgentToolCalls] = value.coerceIn(1, 32) }
     suspend fun updateRequireRiskConfirmation(value: Boolean) = editBoolean(Keys.requireRiskConfirmation, value)
     suspend fun updateOnDeviceOcrEnabled(@Suppress("UNUSED_PARAMETER") value: Boolean) = Unit
-    suspend fun updateCloudScreenshotAnalysisEnabled(value: Boolean) = editBoolean(Keys.cloudScreenshotAnalysisEnabled, value)
+    suspend fun updateCloudScreenshotAnalysisEnabled(@Suppress("UNUSED_PARAMETER") value: Boolean) = Unit
     suspend fun updateDebugLoggingEnabled(value: Boolean) = editBoolean(Keys.debugLoggingEnabled, value)
     suspend fun updateOnboardingCompletedVersion(value: Int) = context.settingsDataStore.edit {
         it[Keys.onboardingCompletedVersion] = value.coerceAtLeast(0)
