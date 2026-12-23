@@ -1,7 +1,7 @@
 package ai.droidlm.di
 
 import ai.droidlm.appinventory.AppInventoryRepository
-import ai.droidlm.auth.FirebaseAuthRepository
+import ai.droidlm.auth.LocalOnlyAuthRepository
 import ai.droidlm.auth.AllowlistRepository
 import ai.droidlm.auth.AuthTokenResult
 import ai.droidlm.cloud.MobilerunCloudClient
@@ -58,7 +58,7 @@ class RealAppGraph(
 
     override val settingsRepository = SettingsRepository(application)
     override val actionLogRepository = ActionLogRepository()
-    override val authRepository = FirebaseAuthRepository(application, actionLogRepository)
+    override val authRepository = LocalOnlyAuthRepository()
     override val promptHistoryRepository = PromptHistoryRepository(application)
     override val speechDiagnosticsLogger = SpeechDiagnosticsLogger(application, settingsRepository, actionLogRepository)
     override val debugLogStore = DebugLogStore(application, settingsRepository, actionLogRepository, speechDiagnosticsLogger)

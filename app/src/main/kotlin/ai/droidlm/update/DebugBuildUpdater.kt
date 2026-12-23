@@ -100,13 +100,13 @@ class DebugBuildUpdater(
         .build()
 ) {
     val isSupported: Boolean
-        get() = BuildConfig.DEBUG
+        get() = false
 
     internal suspend fun prepareLatestInstall(onDownloadProgress: ((DownloadProgress) -> Unit)? = null): DebugBuildPreparationResult = withContext(Dispatchers.IO) {
         if (!isSupported) {
             return@withContext DebugBuildPreparationResult.Failure(
-                message = "Debug build upgrades are only available in debug builds.",
-                errorCode = "NOT_DEBUG_BUILD"
+                message = "Network-based updates are disabled in this local-only build.",
+                errorCode = "LOCAL_ONLY_UPDATER_DISABLED"
             )
         }
 
