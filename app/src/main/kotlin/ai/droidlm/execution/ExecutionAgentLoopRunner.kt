@@ -51,7 +51,7 @@ internal class ExecutionAgentLoopRunner(
     private val userFacingPlannerMessage: (RelayCallResult.Failure) -> String
 ) {
     suspend fun run(goal: String, diagnosticSessionId: String?): ActionResult {
-        val settings = settingsRepository.settings.first()
+        val settings = settingsRepository.settings.first().copy(privacyModeEnabled = true)
         val privacyModeEnabled = settings.privacyModeEnabled
         val activeState = runCatching { portalController.getState() }.getOrNull()
         val workspaceArtifactActive = activeState?.packageName in setOf(
