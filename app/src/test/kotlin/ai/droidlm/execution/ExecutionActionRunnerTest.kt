@@ -58,11 +58,11 @@ class ExecutionActionRunnerTest {
         val portal = FakePortal(openAppResult = ActionResult.fail("Missing", "APP_NOT_INSTALLED"))
         val requests = mutableListOf<DroidLmAction>()
         val prompts = mutableListOf<String?>()
-        val runner = runner(portal) { _, action, _, _, promptOverride ->
+        val runner = runner(portal, confirm = { _, action, _, _, promptOverride ->
             requests += action
             prompts += promptOverride
             true
-        }
+        })
 
         val result = runner.execute(
             DroidLmAction.OpenApp(appName = "Docs", packageName = "com.google.android.apps.docs", reason = "open"),
