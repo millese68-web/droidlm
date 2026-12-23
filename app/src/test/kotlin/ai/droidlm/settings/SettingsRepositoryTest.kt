@@ -37,14 +37,15 @@ class SettingsRepositoryTest {
         assertTrue(repository.settings.first().debugLoggingEnabled)
     }
 
-    @Test fun privacyModeCanBeToggled() = runTest {
+    @Test fun readonlyBuildForcesPrivacyModeAndDisablesCloudScreenshotAnalysis() = runTest {
         val repository = SettingsRepository(ApplicationProvider.getApplicationContext<Context>())
 
         repository.updatePrivacyModeEnabled(false)
-        assertFalse(repository.settings.first().privacyModeEnabled)
+        repository.updateCloudScreenshotAnalysisEnabled(true)
+        val settings = repository.settings.first()
 
-        repository.updatePrivacyModeEnabled(true)
-        assertTrue(repository.settings.first().privacyModeEnabled)
+        assertTrue(settings.privacyModeEnabled)
+        assertFalse(settings.cloudScreenshotAnalysisEnabled)
     }
 
     @Test fun settingsDoNotExposeDebugLogUploadUrls() {
