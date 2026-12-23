@@ -10,6 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -37,93 +38,68 @@ class DroidLmWorkspaceFileOpsReleaseE2ETest {
     }
 
     @Test
-    fun bulletOperationUpdatesDocumentFile() = runBlocking {
-        val file = prepareFile(
-            relativePath = "docs/current-line.txt",
-            seedText = "Shopping list\ncurrent line\nnext line\n",
-            mimeType = "text/plain",
-            viewerPackage = DOCS_PACKAGE
-        )
-
+    fun bulletOperationIsBlockedWithoutChangingDocumentFile() = runBlocking {
+        val seed = "Shopping list\ncurrent line\nnext line\n"
+        val file = prepareFile("docs/current-line.txt", seed, "text/plain", DOCS_PACKAGE)
         val result = app.workspaceFileOperationController.formatCurrentLineAsBullet(
             "Add a bullet point on the current line",
             DroidLmAction.FormatCurrentLineAsBullet(fileUri = fileUri(file))
         )
-
-        assertTrue(result.success)
-        assertEquals("Shopping list\n- current line\nnext line\n", readDeviceFile(file.absolutePath))
+        assertBlocked(result)
+        assertEquals(seed, readDeviceFile(file.absolutePath))
     }
 
     @Test
-    fun replaceOperationUpdatesDocumentFile() = runBlocking {
-        val file = prepareFile(
-            relativePath = "docs/replace-draft.txt",
-            seedText = "Release note: draft\n",
-            mimeType = "text/plain",
-            viewerPackage = DOCS_PACKAGE
-        )
-
+    fun replaceOperationIsBlockedWithoutChangingDocumentFile() = runBlocking {
+        val seed = "Release note: draft\n"
+        val file = prepareFile("docs/replace-draft.txt", seed, "text/plain", DOCS_PACKAGE)
         val result = app.workspaceFileOperationController.replaceDocumentText(
             "Replace draft with final",
             DroidLmAction.ReplaceDocumentText(targetText = "draft", replacementText = "final", fileUri = fileUri(file))
         )
-
-        assertTrue(result.success)
-        assertEquals("Release note: final\n", readDeviceFile(file.absolutePath))
+        assertBlocked(result)
+        assertEquals(seed, readDeviceFile(file.absolutePath))
     }
 
     @Test
-    fun appendNoteOperationUpdatesDocumentFile() = runBlocking {
-        val file = prepareFile(
-            relativePath = "docs/append-note.txt",
-            seedText = "Quarterly notes\n",
-            mimeType = "text/plain",
-            viewerPackage = DOCS_PACKAGE
-        )
-
+    fun appendNoteOperationIsBlockedWithoutChangingDocumentFile() = runBlocking {
+        val seed = "Quarterly notes\n"
+        val file = prepareFile("docs/append-note.txt", seed, "text/plain", DOCS_PACKAGE)
         val result = app.workspaceFileOperationController.appendDocumentNote(
             "Append a note saying reviewed by DroidLM",
             DroidLmAction.AppendDocumentNote(note = "reviewed by DroidLM", fileUri = fileUri(file))
         )
-
-        assertTrue(result.success)
-        assertEquals("Quarterly notes\nreviewed by DroidLM\n", readDeviceFile(file.absolutePath))
+        assertBlocked(result)
+        assertEquals(seed, readDeviceFile(file.absolutePath))
     }
 
     @Test
-    fun setCurrentCellOperationUpdatesSpreadsheetFile() = runBlocking {
-        val file = prepareFile(
-            relativePath = "spreadsheets/current-cell.csv",
-            seedText = "Year,Value\n,10\n",
-            mimeType = "text/csv",
-            viewerPackage = SHEETS_PACKAGE
-        )
-
+    fun setCurrentCellOperationIsBlockedWithoutChangingSpreadsheetFile() = runBlocking {
+        val seed = "Year,Value\n,10\n"
+        val file = prepareFile("spreadsheets/current-cell.csv", seed, "text/csv", SHEETS_PACKAGE)
         val result = app.workspaceFileOperationController.setCurrentSheetCell(
             "Put 2026 in the current cell",
             DroidLmAction.SetCurrentSheetCell(value = "2026", fileUri = fileUri(file))
         )
-
-        assertTrue(result.success)
-        assertEquals("Year,Value\n2026,10\n", readDeviceFile(file.absolutePath))
+        assertBlocked(result)
+        assertEquals(seed, readDeviceFile(file.absolutePath))
     }
 
     @Test
-    fun addSpreadsheetRowOperationUpdatesSpreadsheetFile() = runBlocking {
-        val file = prepareFile(
-            relativePath = "spreadsheets/add-row.csv",
-            seedText = "Month,Value,Status\nMarch,80,pending\n",
-            mimeType = "text/csv",
-            viewerPackage = SHEETS_PACKAGE
-        )
-
+    fun addSpreadsheetRowOperationIsBlockedWithoutChangingSpreadsheetFile() = runBlocking {
+        val seed = "Month,Value,Status\nMarch,80,pending\n"
+        val file = prepareFile("spreadsheets/add-row.csv", seed, "text/csv", SHEETS_PACKAGE)
         val result = app.workspaceFileOperationController.addSpreadsheetRow(
             "Add a row with April, 120, approved",
             DroidLmAction.AddSpreadsheetRow(values = listOf("April", "120", "approved"), fileUri = fileUri(file))
         )
+        assertBlocked(result)
+        assertEquals(seed, readDeviceFile(file.absolutePath))
+    }
 
-        assertTrue(result.success)
-        assertEquals("Month,Value,Status\nMarch,80,pending\nApril,120,approved\n", readDeviceFile(file.absolutePath))
+    private fun assertBlocked(result: ai.droidlm.portal.ActionResult) {
+        assertFalse(result.success)
+        assertEquals("READ_ONLY_CONTROLLER_BLOCKED", result.errorCode)
     }
 
     private fun prepareFile(relativePath: String, seedText: String, mimeType: String, viewerPackage: String): File {
@@ -140,7 +116,6 @@ class DroidLmWorkspaceFileOpsReleaseE2ETest {
         SystemClock.sleep(250)
         return file
     }
-
 
     private fun grantWorkspaceFilePermissions() = Unit
 
