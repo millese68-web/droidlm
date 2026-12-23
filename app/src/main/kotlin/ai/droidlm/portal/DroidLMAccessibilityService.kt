@@ -7,9 +7,7 @@ import ai.droidlm.intent.MenuType
 import ai.droidlm.intent.ScrollDirection
 import ai.droidlm.textedit.EditableTarget
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.GestureDescription
 import android.graphics.Bitmap
-import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
@@ -179,7 +177,10 @@ class DroidLMAccessibilityService : AccessibilityService() {
             val result = if (scrollTarget != null) {
                 performScroll(scrollTarget, direction)
             } else {
-                performViewportScroll(direction, label = "gesture fallback")
+                ActionResult.fail(
+                    "No accessibility scrollable node is available; gesture fallback is disabled",
+                    "ACCESSIBILITY_SCROLL_UNAVAILABLE"
+                )
             }
             if (!result.success) return result
             if (untilText.isNullOrBlank()) return result
@@ -490,28 +491,6 @@ class DroidLMAccessibilityService : AccessibilityService() {
         }
     }
 
-    private suspend fun dispatchPathGesture(path: Path, durationMs: Long, message: String): ActionResult {
-        return suspendCancellableCoroutine { continuation ->
-            val gesture = GestureDescription.Builder()
-                .addStroke(GestureDescription.StrokeDescription(path, 0, durationMs.coerceAtLeast(1)))
-                .build()
-            val started = dispatchGesture(
-                gesture,
-                object : GestureResultCallback() {
-                    override fun onCompleted(gestureDescription: GestureDescription?) {
-                        continuation.resume(ActionResult.ok(message))
-                    }
-
-                    override fun onCancelled(gestureDescription: GestureDescription?) {
-                        continuation.resume(ActionResult.fail("Gesture cancelled", "GESTURE_CANCELLED"))
-                    }
-                },
-                null
-            )
-            if (!started) continuation.resume(ActionResult.fail("Gesture dispatch failed", "GESTURE_DISPATCH_FAILED"))
-        }
-    }
-
     private fun refreshNodeCache() {
         nodeCache.clear()
         rootInActiveWindow?.let { collectNodes(it, "w0") }
@@ -781,30 +760,10 @@ class DroidLMAccessibilityService : AccessibilityService() {
             directActionIds.any { actionId -> hasAction(candidate, actionId) && candidate.performAction(actionId) }
         }
         if (target != null) return ActionResult.ok("Scrolled ${direction.name.lowercase()} via accessibility action")
-        return performViewportScroll(direction, label = "gesture fallback")
-    }
-
-    private suspend fun performViewportScroll(direction: ScrollDirection, label: String): ActionResult {
-        val metrics = resources.displayMetrics
-        val width = metrics.widthPixels
-        val height = metrics.heightPixels
-        val x = width / 2
-        val inset = (height * 0.2f).toInt()
-        val (startY, endY) = when (direction) {
-            ScrollDirection.DOWN -> (height - inset) to inset
-            ScrollDirection.UP -> inset to (height - inset)
-            else -> return blockedReadonlyAction("HORIZONTAL_SCROLL")
-        }
-        val path = Path().apply {
-            moveTo(x.toFloat(), startY.toFloat())
-            lineTo(x.toFloat(), endY.toFloat())
-        }
-        val result = dispatchPathGesture(path, DEFAULT_SCROLL_GESTURE_MS.toLong(), "Vertical scroll via $label")
-        return if (result.success) {
-            ActionResult.ok("Scrolled ${direction.name.lowercase()} via $label")
-        } else {
-            result
-        }
+        return ActionResult.fail(
+            "The target exposes no supported vertical accessibility scroll action",
+            "ACCESSIBILITY_SCROLL_UNAVAILABLE"
+        )
     }
 
     private suspend fun performPullToRefresh(node: AccessibilityNodeInfo): ActionResult {
@@ -879,8 +838,6 @@ class DroidLMAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val MAX_TAP_PARENT_HOPS = 12
-        private const val DEFAULT_SCROLL_GESTURE_MS = 260
-        private const val DEFAULT_REFRESH_GESTURE_MS = 420
         private const val MAX_SCROLL_ATTEMPTS = 5
         private const val SCROLL_RETRY_DELAY_MS = 220L
         private const val WAIT_FOR_UI_POLL_MS = 120L
