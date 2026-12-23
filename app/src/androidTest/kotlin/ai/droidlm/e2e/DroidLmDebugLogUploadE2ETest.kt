@@ -97,58 +97,24 @@ class DroidLmDebugLogUploadE2ETest {
     }
 
     @Test
-    fun uploadLogsUsesHiddenConfiguredEndpoint() = runBlocking {
+    fun debugLogUploadIsBlockedInLocalOnlyMode() = runBlocking {
         app.debugLogStore.retainText(
             category = "e2e",
             source = "debug-log-upload",
-            text = "Debug log upload E2E marker"
+            text = "Local-only debug log marker"
         )
-        app.actionLogRepository.log(ActionLogType.ACTION_RESULT, "Debug log upload E2E marker")
-
-        val fakeAuth = FakeAuthRepository()
-        val relayClient = RelayClient(firebaseIdTokenProvider = { FirebaseBearerTokenResult.Success("e2e-token") })
-        val allowlistRepository = AllowlistRepository(
-            authRepository = fakeAuth,
-            relayClient = relayClient,
-            logs = app.actionLogRepository,
-            endpointProvider = { allowlistServer?.url("/")?.toString() ?: DebugLogUploadEndpoint.url() }
-        )
-        assertTrue("Expected test account to be allowlisted", allowlistRepository.ensureAllowed(forceRefresh = true))
-        allowlistServer?.let { mockServer ->
-            val allowlistRequest = mockServer.takeRequest(10, TimeUnit.SECONDS)
-            assertNotNull("Expected the app to check allowlist access", allowlistRequest)
-            assertEquals("/allowlist/check", allowlistRequest!!.path?.substringBefore('?'))
-            assertEquals("Bearer e2e-token", allowlistRequest.getHeader("Authorization"))
-        }
-        val deps = app.graph.droidLmViewModelDeps().copy(
-            authRepository = fakeAuth,
-            allowlistRepository = allowlistRepository,
-            relayClient = relayClient
-        )
+        val deps = app.graph.droidLmViewModelDeps()
         DroidLmViewModel(app, deps).shareDebugLogs("E2E issue description").join()
 
-        server?.let { mockServer ->
-            val request = mockServer.takeRequest(10, TimeUnit.SECONDS)
-            assertNotNull("Expected the app to upload debug logs to the hidden endpoint", request)
-            assertEquals("/", request!!.path?.substringBefore('?'))
-            assertEquals("POST", request.method)
-            assertTrue(
-                "Upload should be multipart/form-data",
-                request.getHeader("Content-Type").orEmpty().startsWith("multipart/form-data")
-            )
-            assertEquals("Bearer e2e-token", request.getHeader("Authorization"))
-            val body = request.body.readByteArray().toString(Charsets.ISO_8859_1)
-            assertTrue("Multipart body should include the logs file field", body.contains("name=\"logs\""))
-            assertTrue("Multipart body should include a zip filename", body.contains("filename=\"droidlm-debug-logs-"))
-            assertTrue("Multipart body should include the app package field", body.contains("name=\"appPackage\""))
-            assertTrue("Multipart body should identify the debug app package", body.contains(app.packageName))
-        }
         assertTrue(
-            "Action log should report the debug log upload without exposing the GCS URI",
+            "The app must report that remote uploads are disabled",
             app.actionLogRepository.logs.value.any {
-                it.message == "Uploaded debug logs" && it.details.isNullOrBlank()
+                it.message == "Remote debug log upload is disabled in local-only mode" &&
+                    it.details == "LOCAL_ONLY_UPLOAD_BLOCKED"
             }
         )
+        assertEquals("No remote upload request should be sent", 0, server?.requestCount ?: 0)
+        assertEquals("No allowlist request should be sent", 0, allowlistServer?.requestCount ?: 0)
     }
 
     private class FakeAuthRepository : AuthRepository {
