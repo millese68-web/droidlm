@@ -36,6 +36,9 @@ class AccessibilityPortalController(
         accessibilityRuntime.currentGateway()?.captureState(includeAllWindows = true)
     }
 
+    private fun blockedReadonlyControllerAction(name: String): ActionResult =
+        ActionResult.fail("$name is disabled in readonly mode", "READ_ONLY_CONTROLLER_BLOCKED")
+
     @Suppress("DEPRECATION")
     override suspend fun listPackages(): List<AppPackage> = withContext(Dispatchers.Default) {
         queryLauncherPackages()
@@ -62,44 +65,13 @@ class AccessibilityPortalController(
         )
     }
 
-    override suspend fun openAppStoreListing(packageName: String, appName: String?): ActionResult = withContext(Dispatchers.Main) {
-        if (packageName.isBlank()) return@withContext ActionResult.fail("Package name is blank", "INVALID_PACKAGE")
-        val displayName = appName?.takeIf { it.isNotBlank() } ?: packageName
-        val marketUri = Uri.parse("market://details?id=$packageName")
-        val webUri = Uri.parse("https://play.google.com/store/apps/details?id=$packageName")
-        val marketIntent = Intent(Intent.ACTION_VIEW, marketUri)
-            .setPackage("com.android.vending")
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val webIntent = Intent(Intent.ACTION_VIEW, webUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { context.startActivity(marketIntent) }
-            .recoverCatching { context.startActivity(webIntent) }
-            .fold(
-                onSuccess = { ActionResult.ok("Opened Play Store listing for $displayName") },
-                onFailure = { ActionResult.fail("Failed to open app store listing for $displayName: ${it.message}", "OPEN_APP_STORE_FAILED") }
-            )
-    }
-
-    override suspend fun openSettings(): ActionResult = withContext(Dispatchers.Main) {
-        runCatching {
-            context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }.fold(
-            onSuccess = { ActionResult.ok("Opened Android Settings") },
-            onFailure = { ActionResult.fail("Failed to open settings: ${it.message}", "OPEN_SETTINGS_FAILED") }
-        )
-    }
-
-    override suspend fun tap(x: Int, y: Int): ActionResult = withService { it.tap(x, y) }
-    override suspend fun tapNode(nodeId: String): ActionResult = withService { it.tapNode(nodeId) }
-    override suspend fun tapText(text: String, role: String?, containerNodeId: String?): ActionResult = withService {
-        it.tapText(text, role, containerNodeId)
-    }
-
-    override suspend fun focusNode(nodeId: String): ActionResult = withService { it.focusNode(nodeId) }
-
-    override suspend fun longPressNode(nodeId: String?, text: String?, durationMs: Int): ActionResult = withService {
-        it.longPressNode(nodeId, text, durationMs)
-    }
-
+    override suspend fun openAppStoreListing(packageName: String, appName: String?): ActionResult = blockedReadonlyControllerAction("OPEN_APP_STORE_LISTING")
+    override suspend fun openSettings(): ActionResult = blockedReadonlyControllerAction("OPEN_SETTINGS")
+    override suspend fun tap(x: Int, y: Int): ActionResult = blockedReadonlyControllerAction("TAP")
+    override suspend fun tapNode(nodeId: String): ActionResult = blockedReadonlyControllerAction("TAP_NODE")
+    override suspend fun tapText(text: String, role: String?, containerNodeId: String?): ActionResult = blockedReadonlyControllerAction("TAP_TEXT")
+    override suspend fun focusNode(nodeId: String): ActionResult = blockedReadonlyControllerAction("FOCUS_NODE")
+    override suspend fun longPressNode(nodeId: String?, text: String?, durationMs: Int): ActionResult = blockedReadonlyControllerAction("LONG_PRESS_NODE")
     override suspend fun scroll(direction: ScrollDirection, targetNodeId: String?, untilText: String?): ActionResult = withService {
         it.scroll(direction, targetNodeId, untilText)
     }
@@ -108,53 +80,23 @@ class AccessibilityPortalController(
         it.waitForUi(text, packageName, nodeId, timeoutMs)
     }
 
-    override suspend fun pressImeAction(action: ImeActionType): ActionResult = withService { it.pressImeAction(action) }
-
-    override suspend fun dialogAction(buttonText: String?, role: DialogButtonRole?): ActionResult = withService {
-        it.dialogAction(buttonText, role)
-    }
-
-    override suspend fun openMenu(menu: MenuType): ActionResult = withService { it.openMenu(menu) }
-
-    override suspend fun selectTab(label: String): ActionResult = withService { it.selectTab(label) }
-
-    override suspend fun setToggle(label: String?, nodeId: String?, value: Boolean): ActionResult = withService {
-        it.setToggle(label, nodeId, value)
-    }
-
-    override suspend fun expandCollapse(label: String?, nodeId: String?, expanded: Boolean): ActionResult = withService {
-        it.expandCollapse(label, nodeId, expanded)
-    }
-
-    override suspend fun setSlider(label: String?, nodeId: String?, value: Float?, percent: Int?): ActionResult = withService {
-        it.setSlider(label, nodeId, value, percent)
-    }
-
-    override suspend fun refresh(targetNodeId: String?): ActionResult = withService { it.refresh(targetNodeId) }
-
+    override suspend fun pressImeAction(action: ImeActionType): ActionResult = blockedReadonlyControllerAction("PRESS_IME_ACTION")
+    override suspend fun dialogAction(buttonText: String?, role: DialogButtonRole?): ActionResult = blockedReadonlyControllerAction("DIALOG_ACTION")
+    override suspend fun openMenu(menu: MenuType): ActionResult = blockedReadonlyControllerAction("OPEN_MENU")
+    override suspend fun selectTab(label: String): ActionResult = blockedReadonlyControllerAction("SELECT_TAB")
+    override suspend fun setToggle(label: String?, nodeId: String?, value: Boolean): ActionResult = blockedReadonlyControllerAction("SET_TOGGLE")
+    override suspend fun expandCollapse(label: String?, nodeId: String?, expanded: Boolean): ActionResult = blockedReadonlyControllerAction("EXPAND_COLLAPSE")
+    override suspend fun setSlider(label: String?, nodeId: String?, value: Float?, percent: Int?): ActionResult = blockedReadonlyControllerAction("SET_SLIDER")
+    override suspend fun refresh(targetNodeId: String?): ActionResult = blockedReadonlyControllerAction("REFRESH")
     override suspend fun findTextOnScreen(text: String, tapOnMatch: Boolean): ActionResult = withService {
         it.findTextOnScreen(text, tapOnMatch)
     }
 
 
-    override suspend fun longPress(x: Int, y: Int, durationMs: Int): ActionResult = withService {
-        it.longPress(x, y, durationMs)
-    }
-
-    override suspend fun swipe(
-        startX: Int,
-        startY: Int,
-        endX: Int,
-        endY: Int,
-        durationMs: Int
-    ): ActionResult = withService { it.swipe(startX, startY, endX, endY, durationMs) }
-
-    override suspend fun typeText(text: String, clear: Boolean): ActionResult = withService {
-        if (clear) it.setFocusedText(text) else it.inputTextAtCurrentCursor(text)
-    }
-
-    override suspend fun inputTextAtCurrentCursor(text: String): ActionResult = typeText(text, clear = false)
-
+    override suspend fun longPress(x: Int, y: Int, durationMs: Int): ActionResult = blockedReadonlyControllerAction("LONG_PRESS")
+    override suspend fun swipe(startX: Int, startY: Int, endX: Int, endY: Int, durationMs: Int): ActionResult = blockedReadonlyControllerAction("SWIPE")
+    override suspend fun typeText(text: String, clear: Boolean): ActionResult = blockedReadonlyControllerAction("TYPE_TEXT")
+    override suspend fun inputTextAtCurrentCursor(text: String): ActionResult = blockedReadonlyControllerAction("INSERT_TEXT")
     override suspend fun sendKeyCode(keyCode: Int): ActionResult = when (keyCode) {
         KeyEvent.KEYCODE_BACK -> pressBack()
         KeyEvent.KEYCODE_HOME -> pressHome()
@@ -163,11 +105,11 @@ class AccessibilityPortalController(
 
     override suspend fun pressBack(): ActionResult = withService { it.performGlobalBack() }
     override suspend fun pressHome(): ActionResult = withService { it.performGlobalHome() }
-    override suspend fun openNotifications(): ActionResult = withService { it.performGlobalNotifications() }
-    override suspend fun openQuickSettings(): ActionResult = withService { it.performGlobalQuickSettings() }
-    override suspend fun openRecents(): ActionResult = withService { it.performGlobalRecents() }
-    override suspend fun openUrl(url: String): ActionResult = openViewIntent(url, "Opened $url")
-    override suspend fun openDeepLink(uri: String): ActionResult = openViewIntent(uri, "Opened app link")
+    override suspend fun openNotifications(): ActionResult = blockedReadonlyControllerAction("OPEN_NOTIFICATIONS")
+    override suspend fun openQuickSettings(): ActionResult = blockedReadonlyControllerAction("OPEN_QUICK_SETTINGS")
+    override suspend fun openRecents(): ActionResult = blockedReadonlyControllerAction("OPEN_RECENTS")
+    override suspend fun openUrl(url: String): ActionResult = blockedReadonlyControllerAction("OPEN_URL")
+    override suspend fun openDeepLink(uri: String): ActionResult = blockedReadonlyControllerAction("OPEN_DEEP_LINK")
     override suspend fun takeScreenshot(): ScreenshotResult = withServiceScreenshot { it.takeScreenshotBitmap() }
 
     override suspend fun findFocusedEditableNode(): EditableTarget? = withContext(Dispatchers.Main) {
@@ -186,26 +128,8 @@ class AccessibilityPortalController(
         accessibilityRuntime.currentGateway()?.getNodeSelection(nodeId)
     }
 
-    override suspend fun performSetSelection(nodeId: String, start: Int, end: Int): ActionResult = withService {
-        it.performSetSelection(nodeId, start, end)
-    }
-
-    override suspend fun performSetText(nodeId: String, text: String): ActionResult = withService {
-        it.performSetText(nodeId, text)
-    }
-
-    private suspend fun openViewIntent(uri: String, successMessage: String): ActionResult = withContext(Dispatchers.Main) {
-        val normalized = uri.trim()
-        if (normalized.isBlank()) return@withContext ActionResult.fail("URL is blank", "INVALID_URI")
-        runCatching {
-            val parsed = if (normalized.matches(Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:.*"))) Uri.parse(normalized) else Uri.parse("https://$normalized")
-            context.startActivity(Intent(Intent.ACTION_VIEW, parsed).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }.fold(
-            onSuccess = { ActionResult.ok(successMessage) },
-            onFailure = { ActionResult.fail("Failed to open $normalized: ${it.message}", "OPEN_VIEW_FAILED") }
-        )
-    }
-
+    override suspend fun performSetSelection(nodeId: String, start: Int, end: Int): ActionResult = blockedReadonlyControllerAction("SET_SELECTION")
+    override suspend fun performSetText(nodeId: String, text: String): ActionResult = blockedReadonlyControllerAction("SET_TEXT")
     @Suppress("DEPRECATION")
     private fun queryLauncherPackages(): List<AppPackage> {
         val packageManager = context.packageManager
