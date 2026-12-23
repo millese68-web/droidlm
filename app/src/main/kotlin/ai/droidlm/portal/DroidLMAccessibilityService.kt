@@ -127,14 +127,8 @@ class DroidLMAccessibilityService : AccessibilityService() {
 
     suspend fun longPress(x: Int, y: Int, durationMs: Int): ActionResult = blockedReadonlyAction("LONG_PRESS")
 
-    suspend fun swipe(startX: Int, startY: Int, endX: Int, endY: Int, durationMs: Int): ActionResult {
-        return blockedReadonlyAction("SWIPE")
-        val path = Path().apply {
-            moveTo(startX.toFloat(), startY.toFloat())
-            lineTo(endX.toFloat(), endY.toFloat())
-        }
-        return dispatchPathGesture(path, durationMs.toLong(), "Swiped from $startX,$startY to $endX,$endY")
-    }
+    suspend fun swipe(startX: Int, startY: Int, endX: Int, endY: Int, durationMs: Int): ActionResult =
+        blockedReadonlyAction("SWIPE")
 
     suspend fun tapText(text: String, role: String? = null, containerNodeId: String? = null): ActionResult {
         return blockedReadonlyAction("TAP_TEXT")
@@ -327,18 +321,8 @@ class DroidLMAccessibilityService : AccessibilityService() {
         }
     }
 
-    suspend fun refresh(targetNodeId: String? = null): ActionResult {
-        return blockedReadonlyAction("REFRESH")
-        val refreshButton = tapText("Refresh", role = "button")
-        if (refreshButton.success) return refreshButton
-        refreshNodeCache()
-        val target = resolveScrollTarget(targetNodeId)
-        return if (target != null) {
-            performPullToRefresh(target)
-        } else {
-            performViewportRefresh()
-        }
-    }
+    suspend fun refresh(targetNodeId: String? = null): ActionResult =
+        blockedReadonlyAction("REFRESH")
 
     suspend fun findTextOnScreen(text: String, tapOnMatch: Boolean = false): ActionResult {
         if (tapOnMatch) return blockedReadonlyAction("FIND_TEXT_AND_TAP")
