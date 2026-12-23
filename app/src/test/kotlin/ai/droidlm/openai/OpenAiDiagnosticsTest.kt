@@ -55,7 +55,8 @@ class OpenAiDiagnosticsTest {
                 client = httpClient,
                 endpointProvider = { server.url("/v1/chat/completions").toString() },
                 debugLogStore = debugLogStore,
-                networkDiagnostics = NetworkDiagnostics(context)
+                networkDiagnostics = NetworkDiagnostics(context),
+                networkEnabled = true
             ).planPreview("sk-test", "gpt-5.4-nano", RelayPlanRequest("open drive", null, emptyList(), emptyList(), 1))
 
             assertTrue(result is RelayCallResult.Failure)
