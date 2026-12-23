@@ -141,7 +141,8 @@ class ExecutionActionRunnerTest {
                 )
             )
         )
-        val runner = runner(portal)
+        val logs = ActionLogRepository()
+        val runner = runner(portal, logs = logs)
 
         val result = runner.execute(
             DroidLmAction.SearchAccessibilityContent(
@@ -157,15 +158,17 @@ class ExecutionActionRunnerTest {
 
         assertTrue(result.success)
         assertTrue(result.message.contains("H&O PAT Weekly"))
+        assertTrue(logs.logs.value.none { it.message.contains("H&O PAT Weekly") })
+        assertTrue(logs.logs.value.any { it.message == "Accessibility content search completed" })
     }
 
     private fun runner(
         portal: FakePortal,
-        confirm: suspend (String, DroidLmAction, String, String?, String?) -> Boolean = { _, _, _, _, _ -> false }
+        confirm: suspend (String, DroidLmAction, String, String?, String?) -> Boolean = { _, _, _, _, _ -> false },
+        logs: ActionLogRepository = ActionLogRepository()
     ): ExecutionActionRunner {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val settingsRepository = SettingsRepository(context)
-        val logs = ActionLogRepository()
         val diagnostics = SpeechDiagnosticsLogger(context, settingsRepository, logs)
         val textEditingController = TextEditingController(
             portal,

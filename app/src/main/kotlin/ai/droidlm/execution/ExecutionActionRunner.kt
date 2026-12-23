@@ -75,13 +75,18 @@ internal class ExecutionActionRunner(
             null
         }
         val durationMs = System.currentTimeMillis() - actionStartedAt
+        val logMessage = if (action is DroidLmAction.SearchAccessibilityContent) {
+            if (result.success) "Accessibility content search completed" else "Accessibility content search failed"
+        } else {
+            result.message
+        }
         debugEvent(
             diagnosticSessionId,
             "action_result",
-            mapOf("action" to action.displayName(), "success" to result.success, "message" to result.message, "errorCode" to result.errorCode) +
+            mapOf("action" to action.displayName(), "success" to result.success, "message" to logMessage, "errorCode" to result.errorCode) +
                 executionDiagnostics.actionTraceFields(action, beforeState, afterState, durationMs, result)
         )
-        logs.log(if (result.success) ActionLogType.ACTION_RESULT else ActionLogType.ERROR, result.message, result.errorCode)
+        logs.log(if (result.success) ActionLogType.ACTION_RESULT else ActionLogType.ERROR, logMessage, result.errorCode)
         return if (finishState) finish(result) else result
     }
 
