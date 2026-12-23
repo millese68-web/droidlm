@@ -51,7 +51,7 @@ class OpenAiClient(
     private val endpointProvider: () -> String = { OpenAiRuntimeOverrides.chatCompletionsEndpoint ?: DEFAULT_ENDPOINT },
     private val debugLogStore: DebugLogStore? = null,
     private val networkDiagnostics: NetworkDiagnostics? = null,
-    private val networkEnabled: Boolean = true
+    private val networkEnabled: Boolean = false
 ) {
     private val relayJsonParser = RelayClient()
     private val agentJsonParser = AgentJsonParser()

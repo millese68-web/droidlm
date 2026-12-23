@@ -22,8 +22,20 @@ class RelayClientTest {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("{\"ok\":true}"))
             server.start()
-            val result = RelayClient().health(server.url("/").toString())
+            val result = RelayClient(networkEnabled = true).health(server.url("/").toString())
             assertTrue(result is RelayCallResult.Success && result.value)
+        }
+    }
+
+    @Test fun networkIsBlockedByDefault() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("{\"ok\":true}"))
+            server.start()
+            val result = RelayClient().health(server.url("/").toString())
+            assertTrue(result is RelayCallResult.Failure)
+            result as RelayCallResult.Failure
+            assertEquals("LOCAL_ONLY_NETWORK_BLOCKED", result.errorCode)
+            assertEquals(0, server.requestCount)
         }
     }
 
@@ -40,7 +52,7 @@ class RelayClientTest {
             val bundle = File.createTempFile("droidlm-debug", ".zip")
             try {
                 bundle.writeBytes(byteArrayOf(1, 2, 3))
-                val result = RelayClient(firebaseIdTokenProvider = { FirebaseBearerTokenResult.Success("test-token") })
+                val result = RelayClient(firebaseIdTokenProvider = { FirebaseBearerTokenResult.Success("test-token") }, networkEnabled = true)
                     .uploadDebugLogsToUrl(server.url("/").toString(), bundle, "com.droidlm.debug", "0.1-debug")
                 if (result !is RelayCallResult.Success) error("Expected upload success")
                 assertEquals("debug-logs/synthetic/test.zip", result.value.objectName)
@@ -65,7 +77,7 @@ class RelayClientTest {
             try {
                 bundle.writeBytes(byteArrayOf(1, 2, 3))
                 val directUrl = server.url("/upload-debug-logs").toString()
-                val result = RelayClient(firebaseIdTokenProvider = { FirebaseBearerTokenResult.Success("test-token") })
+                val result = RelayClient(firebaseIdTokenProvider = { FirebaseBearerTokenResult.Success("test-token") }, networkEnabled = true)
                     .uploadDebugLogsToUrl(directUrl, bundle, "com.droidlm.debug", "0.1-debug")
                 if (result !is RelayCallResult.Success) error("Expected upload success")
                 val request = server.takeRequest()
@@ -109,7 +121,7 @@ class RelayClientTest {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
             server.start()
-            val client = RelayClient(OkHttpClient.Builder().readTimeout(100, TimeUnit.MILLISECONDS).build())
+            val client = RelayClient(OkHttpClient.Builder().readTimeout(100, TimeUnit.MILLISECONDS).build(), networkEnabled = true)
             val result = client.health(server.url("/").toString())
             assertTrue(result is RelayCallResult.Failure)
         }
@@ -119,7 +131,7 @@ class RelayClientTest {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setResponseCode(500).setBody("boom"))
             server.start()
-            val result = RelayClient().health(server.url("/").toString())
+            val result = RelayClient(networkEnabled = true).health(server.url("/").toString())
             assertTrue(result is RelayCallResult.Failure)
         }
     }
@@ -269,7 +281,7 @@ class RelayClientTest {
                 )
             )
 
-            val result = RelayClient().planAction(server.url("/").toString(), request)
+            val result = RelayClient(networkEnabled = true).planAction(server.url("/").toString(), request)
             assertTrue(result is RelayCallResult.Success)
             val body = JSONObject(server.takeRequest().body.readUtf8())
             assertEquals("DOCUMENT_EDIT", body.getJSONObject("deviceContext").getJSONObject("docsContext").getString("uiMode"))

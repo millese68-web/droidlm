@@ -157,7 +157,7 @@ class RelayClient(
     private val firebaseIdTokenProvider: suspend (forceRefresh: Boolean) -> FirebaseBearerTokenResult = {
         FirebaseBearerTokenResult.Unavailable("Sign in to continue", "AUTH_TOKEN_MISSING")
     },
-    private val networkEnabled: Boolean = true
+    private val networkEnabled: Boolean = false
 ) {
     suspend fun health(baseUrl: String): RelayCallResult<Boolean> {
         val normalized = normalizeBaseUrl(baseUrl) ?: return RelayCallResult.Failure("Relay URL is not configured", "NO_RELAY_URL")
