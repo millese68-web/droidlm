@@ -1,6 +1,5 @@
 package ai.droidlm.textedit
 
-import ai.droidlm.intent.AnchorPosition
 import ai.droidlm.logs.ActionLogRepository
 import ai.droidlm.ocr.OcrEngine
 import ai.droidlm.ocr.OcrResult
@@ -26,29 +25,29 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class TextEditingControllerTest {
-    @Test fun insertAfterBudgetUsesSelectionBeforeInput() = kotlinx.coroutines.test.runTest {
+    @Test fun allTextMutationEntrypointsAreBlockedBeforePortalCalls() = kotlinx.coroutines.test.runTest {
         val portal = FakePortal("Project budget due Friday")
         val controller = controller(portal)
-        val result = controller.insertTextAtAnchor("budget", AnchorPosition.AFTER, ", revised")
-        assertTrue(result.success)
-        assertEquals("Project budget, revised due Friday", portal.text)
-        assertEquals(listOf("setSelection:14:14", "input:, revised"), portal.operations.take(2))
-    }
+        val target = portal.findFocusedEditableNode()!!
 
-    @Test fun replaceDraftWithFinal() = kotlinx.coroutines.test.runTest {
-        val portal = FakePortal("This is a draft version")
-        val controller = controller(portal)
-        val result = controller.replaceText("draft", "final")
-        assertTrue(result.success)
-        assertEquals("This is a final version", portal.text)
-    }
+        val results = listOf(
+            controller.setSelection(target, 0, 3),
+            controller.insertTextAtSelection("changed"),
+            controller.replaceSelection("changed"),
+            controller.setFullText(target, "changed"),
+            controller.moveCursorBySemanticTarget("start"),
+            controller.insertTextAtAnchor("budget", ai.droidlm.intent.AnchorPosition.AFTER, "changed"),
+            controller.replaceText("budget", "changed"),
+            controller.appendText("changed"),
+            controller.prependText("changed")
+        )
 
-    @Test fun appendNewlineText() = kotlinx.coroutines.test.runTest {
-        val portal = FakePortal("Hello")
-        val controller = controller(portal)
-        val result = controller.appendText("\nsigned, Alex")
-        assertTrue(result.success)
-        assertEquals("Hello\nsigned, Alex", portal.text)
+        results.forEach { result ->
+            assertEquals(false, result.success)
+            assertEquals("READ_ONLY_TEXT_EDIT_BLOCKED", result.errorCode)
+        }
+        assertEquals("Project budget due Friday", portal.text)
+        assertTrue(portal.operations.isEmpty())
     }
 
     private fun controller(portal: FakePortal) = TextEditingController(
