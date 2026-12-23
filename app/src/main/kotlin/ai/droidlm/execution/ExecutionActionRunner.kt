@@ -80,11 +80,16 @@ internal class ExecutionActionRunner(
         } else {
             result.message
         }
+        val traceResult = if (action is DroidLmAction.SearchAccessibilityContent) {
+            result.copy(message = logMessage)
+        } else {
+            result
+        }
         debugEvent(
             diagnosticSessionId,
             "action_result",
             mapOf("action" to action.displayName(), "success" to result.success, "message" to logMessage, "errorCode" to result.errorCode) +
-                executionDiagnostics.actionTraceFields(action, beforeState, afterState, durationMs, result)
+                executionDiagnostics.actionTraceFields(action, beforeState, afterState, durationMs, traceResult)
         )
         logs.log(if (result.success) ActionLogType.ACTION_RESULT else ActionLogType.ERROR, logMessage, result.errorCode)
         return if (finishState) finish(result) else result
