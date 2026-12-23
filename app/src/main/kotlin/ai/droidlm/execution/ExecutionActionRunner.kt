@@ -75,16 +75,18 @@ internal class ExecutionActionRunner(
             null
         }
         val durationMs = System.currentTimeMillis() - actionStartedAt
-        val logMessage = if (action is DroidLmAction.SearchAccessibilityContent) {
-            if (result.success) "Accessibility content search completed" else "Accessibility content search failed"
-        } else {
-            result.message
+        val logMessage = when {
+            action is DroidLmAction.SearchAccessibilityContent ->
+                if (result.success) "Accessibility content search completed" else "Accessibility content search failed"
+            action is DroidLmAction.FindTextOnScreen ->
+                if (result.success) "Visible text search completed" else "Visible text search failed"
+            action is DroidLmAction.VerifyTextChange ->
+                if (result.success) "Text verification completed" else "Text verification failed"
+            action is DroidLmAction.Scroll && !action.untilText.isNullOrBlank() ->
+                if (result.success) "Vertical scroll condition completed" else "Vertical scroll condition failed"
+            else -> result.message
         }
-        val traceResult = if (action is DroidLmAction.SearchAccessibilityContent) {
-            result.copy(message = logMessage)
-        } else {
-            result
-        }
+        val traceResult = if (logMessage != result.message) result.copy(message = logMessage) else result
         debugEvent(
             diagnosticSessionId,
             "action_result",
