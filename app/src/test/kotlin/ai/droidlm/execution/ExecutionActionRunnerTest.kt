@@ -31,6 +31,7 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,7 +39,7 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class ExecutionActionRunnerTest {
-    @Test fun switchAppPrefersExplicitPackage() = runTest {
+    @Test fun switchAppIsBlockedInReadonlyMode() = runTest {
         val portal = FakePortal()
         val runner = runner(portal)
 
@@ -48,8 +49,9 @@ class ExecutionActionRunnerTest {
             finishState = false
         )
 
-        assertTrue(result.success)
-        assertEquals(listOf("openApp:com.google.android.apps.docs"), portal.operations)
+        assertFalse(result.success)
+        assertEquals("READ_ONLY_POLICY_BLOCKED", result.errorCode)
+        assertTrue(portal.operations.isEmpty())
     }
 
     @Test fun openAppRecoveryRequestsStoreConfirmation() = runTest {
@@ -78,7 +80,7 @@ class ExecutionActionRunnerTest {
         assertEquals("Docs is not installed or cannot be launched. Open its Play Store listing?", prompts.single())
     }
 
-    @Test fun navigateToArtifactTargetTapsVisibleFileRow() = runTest {
+    @Test fun navigateToArtifactTargetIsBlockedInReadonlyMode() = runTest {
         val portal = FakePortal(
             state = PortalState(
                 packageName = "com.google.android.apps.docs",
@@ -110,8 +112,9 @@ class ExecutionActionRunnerTest {
             finishState = false
         )
 
-        assertTrue(result.success)
-        assertEquals(listOf("tapNode:row-1"), portal.operations)
+        assertFalse(result.success)
+        assertEquals("READ_ONLY_POLICY_BLOCKED", result.errorCode)
+        assertTrue(portal.operations.isEmpty())
     }
 
     @Test fun searchAccessibilityContentReturnsSectionCandidate() = runTest {
