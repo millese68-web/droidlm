@@ -766,24 +766,6 @@ class DroidLMAccessibilityService : AccessibilityService() {
         )
     }
 
-    private suspend fun performPullToRefresh(node: AccessibilityNodeInfo): ActionResult {
-        val rect = tappableBounds(node) ?: return performViewportRefresh()
-        val startX = rect.centerX().coerceAtLeast(rect.left + 1)
-        val startY = (rect.top + rect.height() * 0.2f).toInt().coerceIn(rect.top + 1, rect.bottom - 1)
-        val endY = (rect.top + rect.height() * 0.75f).toInt().coerceIn(rect.top + 1, rect.bottom - 1)
-        val result = swipe(startX, startY, startX, endY, DEFAULT_REFRESH_GESTURE_MS)
-        return if (result.success) ActionResult.ok("Triggered pull-to-refresh") else result
-    }
-
-    private suspend fun performViewportRefresh(): ActionResult {
-        val metrics = resources.displayMetrics
-        val startX = metrics.widthPixels / 2
-        val startY = (metrics.heightPixels * 0.22f).toInt()
-        val endY = (metrics.heightPixels * 0.7f).toInt()
-        val result = swipe(startX, startY, startX, endY, DEFAULT_REFRESH_GESTURE_MS)
-        return if (result.success) ActionResult.ok("Triggered pull-to-refresh") else result
-    }
-
     private fun dialogLabels(role: DialogButtonRole?): List<String> = when (role) {
         DialogButtonRole.POSITIVE -> listOf("OK", "Allow", "Yes", "Continue", "Done", "Save", "Confirm", "Open")
         DialogButtonRole.NEGATIVE -> listOf("Cancel", "Deny", "No", "Not now", "Don\'t allow")
