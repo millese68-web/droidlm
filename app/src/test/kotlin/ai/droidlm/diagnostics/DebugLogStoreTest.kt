@@ -43,8 +43,8 @@ class DebugLogStoreTest {
         assertFalse(contents.contains("private pickup at Nanyang station"))
         assertFalse(contents.contains("private alternate destination"))
         assertFalse(contents.contains("private planning request"))
-        assertTrue(contents.contains("\\"transcriptLength\\":34"))
-        assertTrue(contents.contains("\\"safeCount\\":3"))
+        assertTrue(contents.contains("\"transcriptLength\":34"))
+        assertTrue(contents.contains("\"safeCount\":3"))
     }
 
     @Test fun bundleIncludesIssueDescriptionWhenProvided() = runTest {
