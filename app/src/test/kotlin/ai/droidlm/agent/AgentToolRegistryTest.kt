@@ -6,6 +6,7 @@ import ai.droidlm.portal.PortalState
 import ai.droidlm.portal.UiNode
 import android.graphics.Rect
 import org.json.JSONObject
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -33,10 +34,28 @@ class AgentToolRegistryTest {
         assertTrue(result.getOrThrow().action is DroidLmAction.OpenApp)
     }
 
-    @Test fun acceptsArtifactNavigationTool() {
+    @Test fun rejectsArtifactNavigationToolInReadonlyMode() {
         val call = AgentToolCall("call_1", "NAVIGATE_TO_ARTIFACT_TARGET", JSONObject().put("label", "Meetings").put("kind", "section"), "")
 
-        assertTrue(registry.toExecution(call, null, emptyList()).isSuccess)
+        assertTrue(registry.toExecution(call, null, emptyList()).isFailure)
+    }
+
+    @Test fun rejectsTapToolBeforeExecution() {
+        val call = AgentToolCall("call_1", "TAP", JSONObject().put("x", 10).put("y", 10), "")
+
+        assertTrue(registry.toExecution(call, null, emptyList()).isFailure)
+    }
+
+    @Test fun exposedToolsContainNoTextMutationOrActivationTools() {
+        val names = registry.toolSpecs().map { it.name }.toSet()
+
+        assertFalse(names.contains("TAP"))
+        assertFalse(names.contains("TAP_NODE"))
+        assertFalse(names.contains("TYPE_TEXT"))
+        assertFalse(names.contains("DIALOG_ACTION"))
+        assertFalse(names.contains("OPEN_URL"))
+        assertTrue(names.contains("SCROLL"))
+        assertTrue(names.contains("SEARCH_ACCESSIBILITY_CONTENT"))
     }
 
     @Test fun rejectsStaleNodeTarget() {
