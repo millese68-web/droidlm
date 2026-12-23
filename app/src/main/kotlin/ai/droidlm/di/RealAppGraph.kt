@@ -136,17 +136,9 @@ class RealAppGraph(
     override val commandRecorder = CommandRecorder(application, settingsRepository, actionLogRepository, debugLogStore)
     override val voskOfflineSpeechRecognizer = VoskOfflineSpeechRecognizer(application, actionLogRepository, speechDiagnosticsLogger, debugLogStore)
     private val sherpaParakeetSpeechRecognizer = SherpaOfflineSpeechRecognizer(application, actionLogRepository, speechDiagnosticsLogger)
-    private val sherpaMoonshineSpeechRecognizer = SherpaOfflineSpeechRecognizer(
-        context = application,
-        logs = actionLogRepository,
-        diagnostics = speechDiagnosticsLogger,
-        model = SherpaOfflineSpeechRecognizer.ModelSpec.moonshineDownload()
-    )
-    private val sherpaOfflineSpeechRecognizer = FallbackOfflineSpeechRecognizer(
-        primary = sherpaParakeetSpeechRecognizer,
-        fallback = sherpaMoonshineSpeechRecognizer,
-        diagnostics = speechDiagnosticsLogger
-    )
+    // Runtime speech recognition must not silently download a fallback model.
+    // The bundled Parakeet model is used locally; Vosk remains the offline fallback below.
+    private val sherpaOfflineSpeechRecognizer = sherpaParakeetSpeechRecognizer
     private val useVoskOfflineSpeech = forceVoskOfflineSpeech || Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q
     override val offlineSpeechRecognizer = if (useVoskOfflineSpeech) {
         voskOfflineSpeechRecognizer
