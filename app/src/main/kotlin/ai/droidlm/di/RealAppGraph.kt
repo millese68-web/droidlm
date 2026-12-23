@@ -17,10 +17,8 @@ import ai.droidlm.execution.DroidLmExecutor
 import ai.droidlm.fileops.WorkspaceFileOperationController
 import ai.droidlm.logs.ActionLogRepository
 import ai.droidlm.ondevice.OnDevicePlanner
-import ai.droidlm.ocr.CloudScreenshotAnalysisEndpoint
 import ai.droidlm.ocr.MlKitOcrEngine
 import ai.droidlm.ocr.OcrEngine
-import ai.droidlm.ocr.RelayCloudScreenshotAnalyzer
 import ai.droidlm.openai.OpenAiClient
 import ai.droidlm.overlay.OverlayServiceDeps
 import ai.droidlm.permissions.RecordingPermissionDeps
@@ -101,12 +99,6 @@ class RealAppGraph(
     override val appInventoryRepository = AppInventoryRepository(application)
     override val ocrEngine: OcrEngine = MlKitOcrEngine()
     override val textEditingController = TextEditingController(portalController, ocrEngine, relayClient, actionLogRepository, debugLogStore)
-    private val cloudScreenshotAnalyzer = RelayCloudScreenshotAnalyzer(
-        context = application,
-        relayClient = relayClient,
-        endpointProvider = { CloudScreenshotAnalysisEndpoint.url() },
-        debugLogStore = debugLogStore
-    )
     override val deviceContextAggregator = DeviceContextAggregator(
         appInventoryRepository = appInventoryRepository,
         providers = listOf(
@@ -138,7 +130,6 @@ class RealAppGraph(
         promptHistoryRepository = promptHistoryRepository,
         diagnostics = speechDiagnosticsLogger,
         debugLogStore = debugLogStore,
-        cloudScreenshotAnalyzer = cloudScreenshotAnalyzer,
         mobilerunCloudClient = mobilerunCloudClient
     )
     override val commandRecorder = CommandRecorder(application, settingsRepository, actionLogRepository, debugLogStore)
