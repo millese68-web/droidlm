@@ -278,20 +278,6 @@ class DroidLMAccessibilityService : AccessibilityService() {
 
     fun setFocusedText(text: String): ActionResult = blockedReadonlyAction("TYPE_TEXT")
 
-    private fun performSetTextForNode(node: AccessibilityNodeInfo, text: String): ActionResult {
-        if (!hasAction(node, AccessibilityNodeInfo.ACTION_SET_TEXT)) {
-            return ActionResult.fail("Focused field does not support ACTION_SET_TEXT", "SET_TEXT_UNSUPPORTED")
-        }
-        val args = Bundle().apply {
-            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
-        }
-        return if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
-            ActionResult.ok("Set editable text")
-        } else {
-            ActionResult.fail("Node did not accept text", "SET_TEXT_FAILED")
-        }
-    }
-
     private fun refreshNodeCache() {
         nodeCache.clear()
         rootInActiveWindow?.let { collectNodes(it, "w0") }
