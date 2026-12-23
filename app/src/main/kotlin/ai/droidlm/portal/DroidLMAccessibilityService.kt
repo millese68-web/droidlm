@@ -83,6 +83,9 @@ class DroidLMAccessibilityService : AccessibilityService() {
         runCatching { deps.speechDiagnosticsLogger.record(null, event, fields) }
     }
 
+    private fun blockedReadonlyAction(name: String): ActionResult =
+        ActionResult.fail("$name is disabled in readonly mode", "READ_ONLY_SERVICE_BLOCKED")
+
     private fun AccessibilityEvent.contentChangeTypesCompat(): Int? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) contentChangeTypes else null
 
@@ -107,13 +110,10 @@ class DroidLMAccessibilityService : AccessibilityService() {
         )
     }
 
-    suspend fun tap(x: Int, y: Int): ActionResult = dispatchPathGesture(
-        path = Path().apply { moveTo(x.toFloat(), y.toFloat()) },
-        durationMs = 80,
-        message = "Tapped $x,$y"
-    )
+    suspend fun tap(x: Int, y: Int): ActionResult = blockedReadonlyAction("TAP")
 
     suspend fun tapNode(nodeId: String): ActionResult {
+        return blockedReadonlyAction("TAP_NODE")
         refreshNodeCache()
         val node = nodeCache[nodeId] ?: return ActionResult.fail("Node is no longer available: $nodeId", "NODE_NOT_FOUND")
         val clickTarget = tapCandidates(node).firstOrNull { candidate ->
@@ -132,6 +132,7 @@ class DroidLMAccessibilityService : AccessibilityService() {
     }
 
     fun focusNode(nodeId: String): ActionResult {
+        return blockedReadonlyAction("FOCUS_NODE")
         refreshNodeCache()
         val node = nodeCache[nodeId] ?: return ActionResult.fail("Node is no longer available: $nodeId", "NODE_NOT_FOUND")
         return if (node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)) {
@@ -142,13 +143,10 @@ class DroidLMAccessibilityService : AccessibilityService() {
     }
 
 
-    suspend fun longPress(x: Int, y: Int, durationMs: Int): ActionResult = dispatchPathGesture(
-        path = Path().apply { moveTo(x.toFloat(), y.toFloat()) },
-        durationMs = durationMs.toLong(),
-        message = "Long pressed $x,$y"
-    )
+    suspend fun longPress(x: Int, y: Int, durationMs: Int): ActionResult = blockedReadonlyAction("LONG_PRESS")
 
     suspend fun swipe(startX: Int, startY: Int, endX: Int, endY: Int, durationMs: Int): ActionResult {
+        return blockedReadonlyAction("SWIPE")
         val path = Path().apply {
             moveTo(startX.toFloat(), startY.toFloat())
             lineTo(endX.toFloat(), endY.toFloat())
@@ -157,6 +155,7 @@ class DroidLMAccessibilityService : AccessibilityService() {
     }
 
     suspend fun tapText(text: String, role: String? = null, containerNodeId: String? = null): ActionResult {
+        return blockedReadonlyAction("TAP_TEXT")
         refreshNodeCache()
         val match = findBestMatchingNodeId(text, role, containerNodeId)
             ?: return ActionResult.fail("Could not find visible text: $text", "TEXT_NOT_FOUND")
@@ -164,6 +163,7 @@ class DroidLMAccessibilityService : AccessibilityService() {
     }
 
     suspend fun longPressNode(nodeId: String? = null, text: String? = null, durationMs: Int = 600): ActionResult {
+        return blockedReadonlyAction("LONG_PRESS_NODE")
         refreshNodeCache()
         val resolvedNodeId = nodeId
             ?: text?.let { findBestMatchingNodeId(it, role = null, containerNodeId = null) }
@@ -182,6 +182,9 @@ class DroidLMAccessibilityService : AccessibilityService() {
     }
 
     suspend fun scroll(direction: ScrollDirection, targetNodeId: String? = null, untilText: String? = null): ActionResult {
+        if (direction != ScrollDirection.UP && direction != ScrollDirection.DOWN) {
+            return blockedReadonlyAction("HORIZONTAL_SCROLL")
+        }
         val attempts = if (untilText.isNullOrBlank()) 1 else MAX_SCROLL_ATTEMPTS
         repeat(attempts) { attempt ->
             refreshNodeCache()
@@ -222,6 +225,7 @@ class DroidLMAccessibilityService : AccessibilityService() {
     }
 
     fun pressImeAction(action: ImeActionType): ActionResult {
+        return blockedReadonlyAction("PRESS_IME_ACTION")
         refreshNodeCache()
         val focused = nodeCache.values.firstOrNull { it.isFocused && isEditableNode(it) }
             ?: return ActionResult.fail("No focused editable field found", "NO_EDITABLE_FOCUS")
@@ -245,6 +249,7 @@ class DroidLMAccessibilityService : AccessibilityService() {
     }
 
     suspend fun dialogAction(buttonText: String? = null, role: DialogButtonRole? = null): ActionResult {
+        return blockedReadonlyAction("DIALOG_ACTION")
         if (!buttonText.isNullOrBlank()) return tapText(buttonText, role = "button")
         refreshNodeCache()
         if (role == DialogButtonRole.DISMISS) {
@@ -261,6 +266,7 @@ class DroidLMAccessibilityService : AccessibilityService() {
     }
 
     suspend fun openMenu(menu: MenuType): ActionResult {
+        return blockedReadonlyAction("OPEN_MENU")
         val labels = when (menu) {
             MenuType.OVERFLOW -> listOf("More options", "More", "Menu")
             MenuType.NAVIGATION_DRAWER -> listOf("Open navigation drawer", "Navigation drawer", "Menu")
@@ -273,6 +279,7 @@ class DroidLMAccessibilityService : AccessibilityService() {
     }
 
     suspend fun selectTab(label: String): ActionResult {
+        return blockedReadonlyAction("SELECT_TAB")
         refreshNodeCache()
         val match = findBestMatchingNodeId(label, role = "tab", containerNodeId = null)
             ?: return ActionResult.fail("Could not find a visible tab named $label", "TAB_NOT_FOUND")
@@ -282,6 +289,7 @@ class DroidLMAccessibilityService : AccessibilityService() {
     }
 
     suspend fun setToggle(label: String? = null, nodeId: String? = null, value: Boolean): ActionResult {
+        return blockedReadonlyAction("SET_TOGGLE")
         refreshNodeCache()
         val resolvedNodeId = nodeId ?: label?.let { findBestMatchingNodeId(it, role = "toggle", containerNodeId = null) }
             ?: return ActionResult.fail("Could not find the requested toggle", "TOGGLE_NOT_FOUND")
@@ -291,6 +299,7 @@ class DroidLMAccessibilityService : AccessibilityService() {
     }
 
     suspend fun expandCollapse(label: String? = null, nodeId: String? = null, expanded: Boolean): ActionResult {
+        return blockedReadonlyAction("EXPAND_COLLAPSE")
         refreshNodeCache()
         val resolvedNodeId = nodeId ?: label?.let { findBestMatchingNodeId(it, role = null, containerNodeId = null) }
             ?: return ActionResult.fail("Could not find the requested section", "SECTION_NOT_FOUND")
@@ -307,6 +316,7 @@ class DroidLMAccessibilityService : AccessibilityService() {
     }
 
     suspend fun setSlider(label: String? = null, nodeId: String? = null, value: Float? = null, percent: Int? = null): ActionResult {
+        return blockedReadonlyAction("SET_SLIDER")
         refreshNodeCache()
         val resolvedNodeId = nodeId ?: label?.let { findBestMatchingNodeId(it, role = "slider", containerNodeId = null) }
             ?: return ActionResult.fail("Could not find the requested slider", "SLIDER_NOT_FOUND")
@@ -333,6 +343,7 @@ class DroidLMAccessibilityService : AccessibilityService() {
     }
 
     suspend fun refresh(targetNodeId: String? = null): ActionResult {
+        return blockedReadonlyAction("REFRESH")
         val refreshButton = tapText("Refresh", role = "button")
         if (refreshButton.success) return refreshButton
         refreshNodeCache()
@@ -345,6 +356,7 @@ class DroidLMAccessibilityService : AccessibilityService() {
     }
 
     suspend fun findTextOnScreen(text: String, tapOnMatch: Boolean = false): ActionResult {
+        if (tapOnMatch) return blockedReadonlyAction("FIND_TEXT_AND_TAP")
         refreshNodeCache()
         val match = findBestMatchingNodeId(text, role = null, containerNodeId = null)
             ?: return ActionResult.fail("Could not find visible text: $text", "TEXT_NOT_FOUND")
@@ -359,17 +371,11 @@ class DroidLMAccessibilityService : AccessibilityService() {
         if (performGlobalAction(GLOBAL_ACTION_HOME)) ActionResult.ok("Pressed home")
         else ActionResult.fail("Failed to press home", "GLOBAL_HOME_FAILED")
 
-    fun performGlobalNotifications(): ActionResult =
-        if (performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)) ActionResult.ok("Opened notifications")
-        else ActionResult.fail("Failed to open notifications", "GLOBAL_NOTIFICATIONS_FAILED")
+    fun performGlobalNotifications(): ActionResult = blockedReadonlyAction("OPEN_NOTIFICATIONS")
 
-    fun performGlobalQuickSettings(): ActionResult =
-        if (performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)) ActionResult.ok("Opened Quick Settings")
-        else ActionResult.fail("Failed to open Quick Settings", "GLOBAL_QUICK_SETTINGS_FAILED")
+    fun performGlobalQuickSettings(): ActionResult = blockedReadonlyAction("OPEN_QUICK_SETTINGS")
 
-    fun performGlobalRecents(): ActionResult =
-        if (performGlobalAction(GLOBAL_ACTION_RECENTS)) ActionResult.ok("Opened recent apps")
-        else ActionResult.fail("Failed to open recent apps", "GLOBAL_RECENTS_FAILED")
+    fun performGlobalRecents(): ActionResult = blockedReadonlyAction("OPEN_RECENTS")
 
     suspend fun takeScreenshotBitmap(): ai.droidlm.portal.ScreenshotResult {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
@@ -432,6 +438,7 @@ class DroidLMAccessibilityService : AccessibilityService() {
     }
 
     fun performSetSelection(nodeId: String, start: Int, end: Int): ActionResult {
+        return blockedReadonlyAction("SET_SELECTION")
         refreshNodeCache()
         val node = nodeCache[nodeId] ?: return ActionResult.fail("Editable node is no longer available", "NODE_NOT_FOUND")
         val args = Bundle().apply {
@@ -446,12 +453,14 @@ class DroidLMAccessibilityService : AccessibilityService() {
     }
 
     fun performSetText(nodeId: String, text: String): ActionResult {
+        return blockedReadonlyAction("SET_TEXT")
         refreshNodeCache()
         val node = nodeCache[nodeId] ?: return ActionResult.fail("Editable node is no longer available", "NODE_NOT_FOUND")
         return performSetTextForNode(node, text)
     }
 
     fun inputTextAtCurrentCursor(text: String): ActionResult {
+        return blockedReadonlyAction("INSERT_TEXT")
         refreshNodeCache()
         val focused = nodeCache.values.firstOrNull { it.isFocused && isEditableNode(it) }
             ?: nodeCache.values.firstOrNull { isEditableNode(it) }?.also { it.performAction(AccessibilityNodeInfo.ACTION_FOCUS) }
@@ -476,6 +485,7 @@ class DroidLMAccessibilityService : AccessibilityService() {
     }
 
     fun setFocusedText(text: String): ActionResult {
+        return blockedReadonlyAction("TYPE_TEXT")
         refreshNodeCache()
         val focused = nodeCache.values.firstOrNull { it.isFocused && isEditableNode(it) }
             ?: return ActionResult.fail("No editable field is focused", "NO_EDITABLE_FOCUS")
@@ -775,11 +785,13 @@ class DroidLMAccessibilityService : AccessibilityService() {
     }
 
     private suspend fun performScroll(node: AccessibilityNodeInfo, direction: ScrollDirection): ActionResult {
+        if (direction != ScrollDirection.UP && direction != ScrollDirection.DOWN) {
+            return blockedReadonlyAction("HORIZONTAL_SCROLL")
+        }
         val directActionIds = when (direction) {
             ScrollDirection.UP -> listOfNotNull(SCROLL_UP_ACTION_ID, AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
             ScrollDirection.DOWN -> listOfNotNull(SCROLL_DOWN_ACTION_ID, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
-            ScrollDirection.LEFT -> listOfNotNull(SCROLL_LEFT_ACTION_ID, AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
-            ScrollDirection.RIGHT -> listOfNotNull(SCROLL_RIGHT_ACTION_ID, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            else -> return blockedReadonlyAction("HORIZONTAL_SCROLL")
         }
         val target = tapCandidates(node).firstOrNull { candidate ->
             directActionIds.any { actionId -> hasAction(candidate, actionId) && candidate.performAction(actionId) }
@@ -792,15 +804,18 @@ class DroidLMAccessibilityService : AccessibilityService() {
         val metrics = resources.displayMetrics
         val width = metrics.widthPixels
         val height = metrics.heightPixels
-        val horizontalInset = (width * 0.18f).toInt()
-        val verticalInset = (height * 0.2f).toInt()
-        val swipe = when (direction) {
-            ScrollDirection.DOWN -> intArrayOf(width / 2, height - verticalInset, width / 2, verticalInset)
-            ScrollDirection.UP -> intArrayOf(width / 2, verticalInset, width / 2, height - verticalInset)
-            ScrollDirection.LEFT -> intArrayOf(width - horizontalInset, height / 2, horizontalInset, height / 2)
-            ScrollDirection.RIGHT -> intArrayOf(horizontalInset, height / 2, width - horizontalInset, height / 2)
+        val x = width / 2
+        val inset = (height * 0.2f).toInt()
+        val (startY, endY) = when (direction) {
+            ScrollDirection.DOWN -> (height - inset) to inset
+            ScrollDirection.UP -> inset to (height - inset)
+            else -> return blockedReadonlyAction("HORIZONTAL_SCROLL")
         }
-        val result = swipe(swipe[0], swipe[1], swipe[2], swipe[3], DEFAULT_SCROLL_GESTURE_MS)
+        val path = Path().apply {
+            moveTo(x.toFloat(), startY.toFloat())
+            lineTo(x.toFloat(), endY.toFloat())
+        }
+        val result = dispatchPathGesture(path, DEFAULT_SCROLL_GESTURE_MS.toLong(), "Vertical scroll via $label")
         return if (result.success) {
             ActionResult.ok("Scrolled ${direction.name.lowercase()} via $label")
         } else {
