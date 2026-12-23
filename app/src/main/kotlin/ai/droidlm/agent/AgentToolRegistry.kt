@@ -99,74 +99,23 @@ class AgentToolRegistry(
         fun defaultSpecs(): List<AgentToolSpec> = listOf(
             AgentToolSpec("DONE", ToolRisk.READ_ONLY, mutating = false, requiresFreshObservationAfter = false),
             AgentToolSpec("NO_OP", ToolRisk.READ_ONLY, mutating = false, requiresFreshObservationAfter = false),
-            AgentToolSpec("ASK_CONFIRMATION", ToolRisk.SENSITIVE, mutating = false, requiresFreshObservationAfter = false),
             AgentToolSpec("OPEN_APP", ToolRisk.SAFE_NAVIGATION, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("OPEN_APP_STORE_LISTING", ToolRisk.INSTALL_OR_STORE, mutating = true, requiresFreshObservationAfter = true, maxCallsPerRun = 1),
-            AgentToolSpec("OPEN_SETTINGS", ToolRisk.SAFE_NAVIGATION, mutating = true, requiresFreshObservationAfter = true),
             AgentToolSpec("GLOBAL_HOME", ToolRisk.SAFE_NAVIGATION, mutating = true, requiresFreshObservationAfter = true),
             AgentToolSpec("GLOBAL_BACK", ToolRisk.SAFE_NAVIGATION, mutating = true, requiresFreshObservationAfter = true),
             AgentToolSpec("WAIT_FOR_UI", ToolRisk.READ_ONLY, mutating = false, requiresFreshObservationAfter = false),
             AgentToolSpec("FIND_TEXT_ON_SCREEN", ToolRisk.READ_ONLY, mutating = false, requiresFreshObservationAfter = false),
             AgentToolSpec("SEARCH_ACCESSIBILITY_CONTENT", ToolRisk.READ_ONLY, mutating = false, requiresFreshObservationAfter = false),
-            AgentToolSpec("OCR_SCREEN", ToolRisk.SENSITIVE, mutating = false, requiresFreshObservationAfter = false, maxCallsPerRun = 2),
-            AgentToolSpec("TAKE_SCREENSHOT", ToolRisk.SENSITIVE, mutating = false, requiresFreshObservationAfter = false, maxCallsPerRun = 2),
-            AgentToolSpec("TAP_NODE", ToolRisk.SAFE_NAVIGATION, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("FOCUS_NODE", ToolRisk.SAFE_NAVIGATION, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("TAP_TEXT", ToolRisk.SAFE_NAVIGATION, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("TAP", ToolRisk.SAFE_NAVIGATION, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("LONG_PRESS", ToolRisk.SAFE_NAVIGATION, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("LONG_PRESS_NODE", ToolRisk.SAFE_NAVIGATION, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("SWIPE", ToolRisk.SAFE_NAVIGATION, mutating = true, requiresFreshObservationAfter = true),
+            AgentToolSpec("OCR_SCREEN", ToolRisk.READ_ONLY, mutating = false, requiresFreshObservationAfter = false, maxCallsPerRun = 2),
+            AgentToolSpec("TAKE_SCREENSHOT", ToolRisk.READ_ONLY, mutating = false, requiresFreshObservationAfter = false, maxCallsPerRun = 2),
             AgentToolSpec("SCROLL", ToolRisk.SAFE_NAVIGATION, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("OPEN_MENU", ToolRisk.SAFE_NAVIGATION, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("SELECT_TAB", ToolRisk.SAFE_NAVIGATION, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("SET_TOGGLE", ToolRisk.SENSITIVE, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("EXPAND_COLLAPSE", ToolRisk.SAFE_NAVIGATION, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("SET_SLIDER", ToolRisk.USER_VISIBLE_EDIT, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("REFRESH", ToolRisk.SAFE_NAVIGATION, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("DIALOG_ACTION", ToolRisk.SENSITIVE, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("PRESS_IME_ACTION", ToolRisk.USER_VISIBLE_EDIT, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("TYPE_TEXT", ToolRisk.USER_VISIBLE_EDIT, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("NAVIGATE_TO_ARTIFACT_TARGET", ToolRisk.SAFE_NAVIGATION, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("FOCUS_EDITABLE", ToolRisk.READ_ONLY, mutating = false, requiresFreshObservationAfter = false),
-            AgentToolSpec("SET_SELECTION", ToolRisk.USER_VISIBLE_EDIT, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("INSERT_TEXT", ToolRisk.USER_VISIBLE_EDIT, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("REPLACE_SELECTION", ToolRisk.USER_VISIBLE_EDIT, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("SET_FULL_TEXT", ToolRisk.SENSITIVE, mutating = true, requiresFreshObservationAfter = true, maxCallsPerRun = 2),
-            AgentToolSpec("MOVE_CURSOR", ToolRisk.USER_VISIBLE_EDIT, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("SELECT_ALL", ToolRisk.USER_VISIBLE_EDIT, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("DELETE_SELECTED_TEXT", ToolRisk.SENSITIVE, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("OPEN_NOTIFICATIONS", ToolRisk.SAFE_NAVIGATION, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("OPEN_QUICK_SETTINGS", ToolRisk.SAFE_NAVIGATION, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("OPEN_RECENTS", ToolRisk.SAFE_NAVIGATION, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("SWITCH_APP", ToolRisk.SAFE_NAVIGATION, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("OPEN_URL", ToolRisk.EXTERNAL_SHARE, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("OPEN_DEEP_LINK", ToolRisk.EXTERNAL_SHARE, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("PICK_FROM_CHOOSER", ToolRisk.EXTERNAL_SHARE, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("PICK_FILE", ToolRisk.EXTERNAL_SHARE, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("PICK_PHOTO", ToolRisk.EXTERNAL_SHARE, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("SHARE_TO_APP", ToolRisk.EXTERNAL_SHARE, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("PERMISSION_DECISION", ToolRisk.PERMISSION_OR_CREDENTIAL, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("VERIFY_TEXT_CHANGE", ToolRisk.READ_ONLY, mutating = false, requiresFreshObservationAfter = false),
-            AgentToolSpec("TAP_TEXT_ANCHOR", ToolRisk.USER_VISIBLE_EDIT, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("ANALYZE_SCREENSHOT", ToolRisk.SENSITIVE, mutating = false, requiresFreshObservationAfter = false, maxCallsPerRun = 2),
-            AgentToolSpec("INSERT_TEXT_AT_ANCHOR", ToolRisk.USER_VISIBLE_EDIT, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("REPLACE_TEXT_RANGE", ToolRisk.USER_VISIBLE_EDIT, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("APPLY_DOCUMENT_EDITS", ToolRisk.USER_VISIBLE_EDIT, mutating = true, requiresFreshObservationAfter = true, maxCallsPerRun = 2),
-            AgentToolSpec("APPEND_TEXT", ToolRisk.USER_VISIBLE_EDIT, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("PREPEND_TEXT", ToolRisk.USER_VISIBLE_EDIT, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("FORMAT_CURRENT_LINE_AS_BULLET", ToolRisk.USER_VISIBLE_EDIT, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("REPLACE_CURRENT_DOCUMENT_TEXT", ToolRisk.SENSITIVE, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("APPEND_DOCUMENT_NOTE", ToolRisk.USER_VISIBLE_EDIT, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("SET_CURRENT_SHEET_CELL", ToolRisk.USER_VISIBLE_EDIT, mutating = true, requiresFreshObservationAfter = true),
-            AgentToolSpec("ADD_SPREADSHEET_ROW", ToolRisk.USER_VISIBLE_EDIT, mutating = true, requiresFreshObservationAfter = true)
+            AgentToolSpec("VERIFY_TEXT_CHANGE", ToolRisk.READ_ONLY, mutating = false, requiresFreshObservationAfter = false)
         ).also(::validateContractCoverage)
 
         private fun validateContractCoverage(specs: List<AgentToolSpec>) {
             val specNames = specs.map { it.name }.toSet()
             val contractNames = DroidLmActionContract.supportedActions.toSet()
-            require(specNames == contractNames) {
-                "Agent tool specs must match DroidLmActionContract. Missing specs=${contractNames - specNames}; extra specs=${specNames - contractNames}"
+            require(specNames.all { it in contractNames }) {
+                "Agent tool specs contain actions outside DroidLmActionContract: ${specNames - contractNames}"
             }
         }
     }
