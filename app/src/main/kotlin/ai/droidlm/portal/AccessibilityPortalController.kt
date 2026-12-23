@@ -12,7 +12,6 @@ import android.content.Context
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ApplicationInfo
-import android.net.Uri
 import android.provider.Settings
 import android.view.KeyEvent
 import kotlinx.coroutines.Dispatchers
@@ -88,8 +87,9 @@ class AccessibilityPortalController(
     override suspend fun expandCollapse(label: String?, nodeId: String?, expanded: Boolean): ActionResult = blockedReadonlyControllerAction("EXPAND_COLLAPSE")
     override suspend fun setSlider(label: String?, nodeId: String?, value: Float?, percent: Int?): ActionResult = blockedReadonlyControllerAction("SET_SLIDER")
     override suspend fun refresh(targetNodeId: String?): ActionResult = blockedReadonlyControllerAction("REFRESH")
-    override suspend fun findTextOnScreen(text: String, tapOnMatch: Boolean): ActionResult = withService {
-        it.findTextOnScreen(text, tapOnMatch)
+    override suspend fun findTextOnScreen(text: String, tapOnMatch: Boolean): ActionResult {
+        if (tapOnMatch) return blockedReadonlyControllerAction("FIND_TEXT_AND_TAP")
+        return withService { it.findTextOnScreen(text) }
     }
 
 
