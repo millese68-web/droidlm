@@ -93,9 +93,28 @@ class SpeechDiagnosticsLogger(
             disabledDropCount.incrementAndGet()
             return
         }
-        val line = diagnosticLine(sessionId, event, fields)
+        val line = diagnosticLine(sessionId, event, sanitizeDiagnosticFields(fields))
         Log.d(LOG_TAG, line)
         enqueueWrite(line)
+    }
+
+    private fun sanitizeDiagnosticFields(fields: Map<String, Any?>): Map<String, Any?> =
+        sanitizeDiagnosticMap(fields)
+
+    private fun sanitizeDiagnosticMap(fields: Map<*, *>): Map<String, Any?> = buildMap {
+        fields.forEach { (rawKey, value) ->
+            val key = rawKey?.toString() ?: return@forEach
+            if (key.lowercase() !in SENSITIVE_DIAGNOSTIC_FIELDS) {
+                put(key, sanitizeDiagnosticValue(value))
+            }
+        }
+    }
+
+    private fun sanitizeDiagnosticValue(value: Any?): Any? = when (value) {
+        is Map<*, *> -> sanitizeDiagnosticMap(value)
+        is Iterable<*> -> value.map(::sanitizeDiagnosticValue)
+        is Array<*> -> value.map(::sanitizeDiagnosticValue)
+        else -> value
     }
 
     fun isEnabledNow(): Boolean = enabled
@@ -322,6 +341,30 @@ class SpeechDiagnosticsLogger(
     }
 
     private companion object {
+        val SENSITIVE_DIAGNOSTIC_FIELDS = setOf(
+            "transcript",
+            "partialtranscript",
+            "finaltranscript",
+            "alternatives",
+            "utterance",
+            "spoken_text",
+            "spoken_text_preview",
+            "recognizedtext",
+            "recognized_text",
+            "rawtext",
+            "raw_text",
+            "prompt",
+            "prompttext",
+            "promptpreview",
+            "targettext",
+            "replacementtext",
+            "originaltranscript",
+            "correctedtranscript",
+            "sourcetranscript",
+            "textpreview",
+            "contentdescriptionpreview",
+            "hintpreview"
+        )
         const val LOG_TAG = "DroidLMSpeechDiag"
         const val MAX_LOG_BYTES = 1_000_000L
         const val MAX_LOG_LINES = 2_000

@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,6 +17,36 @@ import java.util.zip.ZipFile
 
 @RunWith(RobolectricTestRunner::class)
 class DebugLogStoreTest {
+    @Test fun diagnosticsRedactsSpokenTextAndPromptFieldsBeforePersistence() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        File(context.cacheDir, "droidlm-diagnostics").deleteRecursively()
+        val settingsRepository = SettingsRepository(context)
+        val diagnosticsLogger = SpeechDiagnosticsLogger(context, settingsRepository, ActionLogRepository())
+
+        settingsRepository.updateDebugLoggingEnabled(true)
+        diagnosticsLogger.setEnabled(true)
+        diagnosticsLogger.record(
+            null,
+            "privacy_redaction_test",
+            mapOf(
+                "transcript" to "private pickup at Nanyang station",
+                "transcriptLength" to 34,
+                "alternatives" to listOf("private alternate destination"),
+                "nested" to mapOf("prompt" to "private planning request", "safeCount" to 3)
+            )
+        )
+
+        val snapshot = diagnosticsLogger.exportSnapshot()
+        assertNotNull(snapshot)
+        val contents = snapshot!!.readText()
+
+        assertFalse(contents.contains("private pickup at Nanyang station"))
+        assertFalse(contents.contains("private alternate destination"))
+        assertFalse(contents.contains("private planning request"))
+        assertTrue(contents.contains("\\"transcriptLength\\":34"))
+        assertTrue(contents.contains("\\"safeCount\\":3"))
+    }
+
     @Test fun bundleIncludesIssueDescriptionWhenProvided() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         File(context.cacheDir, "droidlm-debug-logs").deleteRecursively()
