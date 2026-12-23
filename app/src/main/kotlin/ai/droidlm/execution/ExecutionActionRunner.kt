@@ -48,6 +48,11 @@ internal class ExecutionActionRunner(
         diagnosticSessionId: String? = null
     ): ActionResult {
         cancellationResult()?.let { return finish(it) }
+        ReadOnlyExecutionPolicy.rejectionReason(action)?.let { reason ->
+            val blocked = ActionResult.fail(reason, "READ_ONLY_POLICY_BLOCKED")
+            logs.log(ActionLogType.ERROR, blocked.message, blocked.errorCode)
+            return if (finishState) finish(blocked) else blocked
+        }
         logs.log(ActionLogType.ACTION_STARTED, action.displayName())
         val traceEnabled = diagnostics.isEnabledNow()
         val actionStartedAt = System.currentTimeMillis()
