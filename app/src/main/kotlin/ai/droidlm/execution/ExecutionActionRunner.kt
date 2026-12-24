@@ -116,7 +116,7 @@ internal class ExecutionActionRunner(
             val confirmed = requestConfirmation(transcript, action, action.reason, diagnosticSessionId, null)
             if (confirmed) ActionResult.ok("Confirmation accepted") else ActionResult.fail("Confirmation rejected", "CONFIRMATION_REJECTED")
         }
-        is DroidLmAction.OpenApp -> openAppWithRecovery(action, transcript, diagnosticSessionId)
+        is DroidLmAction.OpenApp -> portalController.openApp(action.packageName)
         is DroidLmAction.OpenAppStoreListing -> portalController.openAppStoreListing(action.packageName, action.appName)
         is DroidLmAction.OpenSettings -> portalController.openSettings()
         DroidLmAction.PressHome -> portalController.pressHome()
@@ -230,42 +230,6 @@ internal class ExecutionActionRunner(
         } else {
             ActionResult.fail("No accessibility content matches: ${result.toString()}", "CONTENT_NOT_FOUND")
         }
-    }
-
-    private suspend fun openAppWithRecovery(
-        action: DroidLmAction.OpenApp,
-        transcript: String,
-        diagnosticSessionId: String?
-    ): ActionResult {
-        val launchResult = portalController.openApp(action.packageName)
-        val launchErrorCode = launchResult.errorCode
-        if (launchResult.success || launchErrorCode == null || launchErrorCode !in ExecutionDiagnostics.MISSING_OR_UNLAUNCHABLE_APP_ERRORS) return launchResult
-
-        debugEvent(
-            diagnosticSessionId,
-            "open_app_recovery_available",
-            mapOf(
-                "appName" to action.appName,
-                "packageName" to action.packageName,
-                "launchErrorCode" to launchResult.errorCode,
-                "launchMessage" to launchResult.message
-            )
-        )
-        val appName = action.appName?.takeIf { it.isNotBlank() } ?: action.packageName
-        val storeAction = DroidLmAction.OpenAppStoreListing(
-            appName = appName,
-            packageName = action.packageName,
-            reason = "$appName is not installed or launchable; open its app store listing"
-        )
-        val accepted = requestConfirmation(
-            transcript,
-            storeAction,
-            "$appName is not installed or cannot be launched on this device.",
-            diagnosticSessionId,
-            "$appName is not installed or cannot be launched. Open its Play Store listing?"
-        )
-        if (!accepted) return ActionResult.fail("App store listing was not opened because confirmation was not accepted", "CONFIRMATION_REJECTED")
-        return portalController.openAppStoreListing(action.packageName, appName)
     }
 
     private suspend fun takeScreenshot(diagnosticSessionId: String?): ActionResult {

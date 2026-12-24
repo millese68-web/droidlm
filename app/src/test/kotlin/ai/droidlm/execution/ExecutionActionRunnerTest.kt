@@ -54,7 +54,7 @@ class ExecutionActionRunnerTest {
         assertTrue(portal.operations.isEmpty())
     }
 
-    @Test fun openAppRecoveryRequestsStoreConfirmation() = runTest {
+    @Test fun openAppFailureDoesNotOfferExternalStoreFallback() = runTest {
         val portal = FakePortal(openAppResult = ActionResult.fail("Missing", "APP_NOT_INSTALLED"))
         val requests = mutableListOf<DroidLmAction>()
         val prompts = mutableListOf<String?>()
@@ -65,19 +65,17 @@ class ExecutionActionRunnerTest {
         })
 
         val result = runner.execute(
-            DroidLmAction.OpenApp(appName = "Docs", packageName = "com.google.android.apps.docs", reason = "open"),
-            transcript = "open docs",
+            DroidLmAction.OpenApp(appName = "Orders", packageName = "com.example.orders", reason = "open"),
+            transcript = "open orders",
             finishState = false,
             diagnosticSessionId = "session"
         )
 
-        assertTrue(result.success)
-        assertEquals(
-            listOf("openApp:com.google.android.apps.docs", "openStore:com.google.android.apps.docs:Docs"),
-            portal.operations
-        )
-        assertTrue(requests.single() is DroidLmAction.OpenAppStoreListing)
-        assertEquals("Docs is not installed or cannot be launched. Open its Play Store listing?", prompts.single())
+        assertFalse(result.success)
+        assertEquals("APP_NOT_INSTALLED", result.errorCode)
+        assertEquals(listOf("openApp:com.example.orders"), portal.operations)
+        assertTrue(requests.isEmpty())
+        assertTrue(prompts.isEmpty())
     }
 
     @Test fun navigateToArtifactTargetIsBlockedInReadonlyMode() = runTest {
