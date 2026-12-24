@@ -98,7 +98,7 @@ class OnDevicePlanner(
                 .onFailure { error ->
                     val current = status.value
                     if (current.phase != Status.Phase.NOT_DOWNLOADED && current.phase != Status.Phase.UNSUPPORTED) {
-                        _status.value = Status(Status.Phase.ERROR, error.message ?: "Could not prepare the local planner")
+                        _status.value = Status(Status.Phase.ERROR, "Could not prepare the local planner")
                     }
                 }
         }
@@ -189,12 +189,12 @@ class OnDevicePlanner(
             }
         }.fold(
             onSuccess = { plan ->
-                logs.log(ActionLogType.PLANNER_RESULT, "On-device plan ready: ${plan.summary}", "model=${plan.model}; risk=${plan.riskLevel}; steps=${plan.steps.size}")
+                logs.log(ActionLogType.PLANNER_RESULT, "On-device plan ready", "risk=${plan.riskLevel}; steps=${plan.steps.size}")
                 RelayCallResult.Success(plan)
             },
             onFailure = { error ->
-                updateFailureStatus(error, "On-device planning failed")
-                RelayCallResult.Failure(error.message ?: "On-device planning failed", errorCodeFor(error), error)
+                updateFailureStatus("On-device planning failed")
+                RelayCallResult.Failure("On-device planning failed", errorCodeFor(error))
             }
         )
     }
@@ -223,14 +223,14 @@ class OnDevicePlanner(
             onSuccess = { plannedAction ->
                 logs.log(
                     ActionLogType.PARSED_ACTION,
-                    "On-device next action: ${plannedAction.action.displayName()}",
-                    "confidence=${plannedAction.confidence.name}; expectedResult=${plannedAction.expectedResult.orEmpty().take(120)}"
+                    "On-device next action planned",
+                    "action=${plannedAction.action.displayName()}; confidence=${plannedAction.confidence.name}"
                 )
                 RelayCallResult.Success(plannedAction)
             },
             onFailure = { error ->
-                updateFailureStatus(error, "On-device action planning failed")
-                RelayCallResult.Failure(error.message ?: "On-device action planning failed", errorCodeFor(error), error)
+                updateFailureStatus("On-device action planning failed")
+                RelayCallResult.Failure("On-device action planning failed", errorCodeFor(error))
             }
         )
     }
@@ -259,14 +259,14 @@ class OnDevicePlanner(
             onSuccess = { decision ->
                 logs.log(
                     ActionLogType.PLANNER_RESULT,
-                    "On-device agent turn: ${decision.status.name}",
-                    "toolCalls=${decision.toolCalls.size}; message=${decision.message.take(120)}"
+                    "On-device agent turn completed",
+                    "status=${decision.status.name}; toolCalls=${decision.toolCalls.size}"
                 )
                 RelayCallResult.Success(decision)
             },
             onFailure = { error ->
-                updateFailureStatus(error, "On-device agent planning failed")
-                RelayCallResult.Failure(error.message ?: "On-device agent planning failed", errorCodeFor(error), error)
+                updateFailureStatus("On-device agent planning failed")
+                RelayCallResult.Failure("On-device agent planning failed", errorCodeFor(error))
             }
         )
     }
@@ -284,13 +284,13 @@ class OnDevicePlanner(
         }
     }
 
-    private fun updateFailureStatus(error: Throwable, fallbackMessage: String) {
+    private fun updateFailureStatus(fallbackMessage: String) {
         _status.value = when (status.value.phase) {
             Status.Phase.NOT_DOWNLOADED,
             Status.Phase.UNSUPPORTED,
             Status.Phase.DOWNLOADING,
             Status.Phase.LOADING -> status.value
-            else -> Status(Status.Phase.ERROR, error.message ?: fallbackMessage)
+            else -> Status(Status.Phase.ERROR, fallbackMessage)
         }
     }
 
