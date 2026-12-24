@@ -99,7 +99,7 @@ class AllowlistRepository(
                     message = result.message.ifBlank { "Could not verify access." },
                     errorCode = result.errorCode
                 )
-                logs.log(ActionLogType.ERROR, "Allowlist check failed: ${result.message}", result.errorCode)
+                logs.log(ActionLogType.ERROR, "Allowlist check failed", result.errorCode)
             }
         }
     }

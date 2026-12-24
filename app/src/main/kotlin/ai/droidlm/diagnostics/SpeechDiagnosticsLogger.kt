@@ -61,7 +61,7 @@ private val SENSITIVE_DIAGNOSTIC_FIELDS = setOf(
     "errormessage", "failuremessage", "causemessage", "description", "issuedescription",
     "reason", "text", "content", "fulltext", "ocrtext", "screentext", "nodetext",
     "query", "goal", "task", "label", "target", "value", "result", "url", "uri", "endpoint",
-    "actionlabel", "expectedresult", "stepreason", "lastmessage", "failurereason", "summary"
+    "action", "originalaction", "requestedappname", "appname", "actionlabel", "expectedresult", "stepreason", "lastmessage", "failurereason", "summary"
 )
 
 class SpeechDiagnosticsLogger(

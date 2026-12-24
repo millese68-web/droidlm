@@ -23,7 +23,11 @@ class SpeechDiagnosticsLoggerPrivacyTest {
                 "expectedResult" to "订单金额 28 元",
                 "lastMessage" to "完整页面识别结果",
                 "failureReason" to "原始错误内容",
-                "summary" to "乘客联系电话"
+                "summary" to "乘客联系电话",
+                "action" to "南阳到镇平，两位乘客",
+                "originalAction" to "订单卡片：28元",
+                "requestedAppName" to "滴滴订单页面",
+                "appName" to "包含乘客姓名的应用标签"
             )
         )
 
@@ -41,5 +45,9 @@ class SpeechDiagnosticsLoggerPrivacyTest {
         assertFalse(sanitized.containsKey("lastMessage"))
         assertFalse(sanitized.containsKey("failureReason"))
         assertFalse(sanitized.containsKey("summary"))
+        assertFalse(sanitized.containsKey("action"))
+        assertFalse(sanitized.containsKey("originalAction"))
+        assertFalse(sanitized.containsKey("requestedAppName"))
+        assertFalse(sanitized.containsKey("appName"))
     }
 }
