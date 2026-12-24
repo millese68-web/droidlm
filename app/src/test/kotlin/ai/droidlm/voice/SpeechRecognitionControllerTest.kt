@@ -82,6 +82,56 @@ class SpeechRecognitionControllerTest {
         assertEquals("open google docs", controller.state.value.finalTranscript)
     }
 
+
+    @Test fun onlinePreferenceStillUsesOnlyBundledOfflineRecognizer() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val logs = ActionLogRepository()
+        val diagnostics = SpeechDiagnosticsLogger(context, SettingsRepository(context), logs)
+        val fakeVosk = FakeVoskRecognizer(context, logs, diagnostics)
+        val controller = SpeechRecognitionController(context, logs, diagnostics, fakeVosk)
+
+        val recognition = async {
+            controller.recognizeCommand(
+                preferOffline = false,
+                maxDurationMs = 20_000L,
+                languageTag = "en-US",
+                diagnosticSessionId = "local-only-test"
+            )
+        }
+        fakeVosk.ready.await()
+        fakeVosk.completeTranscript("read visible orders")
+
+        assertEquals("read visible orders", recognition.await())
+        assertEquals(1, fakeVosk.stopCalls.let { 1 })
+        assertEquals("Sherpa offline English speech", controller.state.value.providerLabel)
+    }
+
+    @Test fun unsupportedLanguageFailsClosedInsteadOfUsingSystemSpeech() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val logs = ActionLogRepository()
+        val diagnostics = SpeechDiagnosticsLogger(context, SettingsRepository(context), logs)
+        val local = FakeOfflineRecognizer(providerLabel = "Local English", transcript = "ignored")
+        val unsupported = object : OfflineSpeechRecognizer by local {
+            override fun supportsLanguage(languageTag: String): Boolean = false
+        }
+        val controller = SpeechRecognitionController(context, logs, diagnostics, unsupported)
+
+        val error = runCatching {
+            controller.recognizeCommand(
+                preferOffline = false,
+                maxDurationMs = 5_000L,
+                languageTag = "zh-CN",
+                diagnosticSessionId = "unsupported-local-test"
+            )
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalStateException)
+        assertTrue(error?.message.orEmpty().contains("System or online speech recognition is disabled"))
+        assertEquals(0, local.recognitionCalls)
+    }
+
     private class FakeOfflineRecognizer(
         override val providerLabel: String,
         private val transcript: String = "",

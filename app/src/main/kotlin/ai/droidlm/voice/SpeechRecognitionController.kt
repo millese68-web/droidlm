@@ -73,7 +73,7 @@ class SpeechRecognitionController(
         diagnosticSessionId: String? = null
     ): String = withContext(Dispatchers.Main.immediate) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            val message = "Microphone permission is required for Android speech recognition."
+            val message = "Microphone permission is required for local speech recognition."
             diagnostics.record(diagnosticSessionId, "permission_missing", mapOf("permission" to Manifest.permission.RECORD_AUDIO))
             _state.value = _state.value.copy(
                 isStarting = false,
@@ -85,352 +85,39 @@ class SpeechRecognitionController(
             )
             throw IllegalStateException(message)
         }
-        val sessionId = diagnosticSessionId ?: diagnostics.startSession("speech_recognizer_direct")
-        val fallbackSupported = canUseVoskFallback(languageTag)
+
+        val sessionId = diagnosticSessionId ?: diagnostics.startSession("local_speech_recognizer")
+        val supported = offlineRecognizer.supportsLanguage(languageTag)
         diagnostics.record(
             sessionId,
-            "recognize_command_start",
-            recognizerStartFields(preferOffline, maxDurationMs, languageTag) + mapOf(
-                "voskFallbackSupported" to fallbackSupported,
-                "requestedProvider" to if (preferOffline) "offline_preferred" else "android_speech",
-                "selectedProvider" to if (preferOffline && fallbackSupported) offlineRecognizer.providerLabel else "Android SpeechRecognizer"
+            "local_recognition_requested",
+            recognizerStartFields(preferOffline = true, maxDurationMs = maxDurationMs, languageTag = languageTag) + mapOf(
+                "requestedOfflinePreference" to preferOffline,
+                "selectedProvider" to if (supported) offlineRecognizer.providerLabel else "unavailable",
+                "systemSpeechRecognizerAllowed" to false
             )
         )
-        if (preferOffline && fallbackSupported) {
-            val message = "Using built-in offline English speech because offline Android speech may not be installed."
-            diagnostics.record(sessionId, "prefer_offline_vosk_direct", mapOf("language" to languageTag, "selectedProvider" to offlineRecognizer.providerLabel, "fallbackReason" to message))
-            return@withContext recognizeWithVoskFallback(sessionId, maxDurationMs, languageTag, message)
-        }
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            val message = "No Android speech recognizer is available on this device."
-            diagnostics.record(diagnosticSessionId, "recognizer_unavailable")
-            if (fallbackSupported) {
-                diagnostics.record(sessionId, "android_recognizer_unavailable_falling_back_to_vosk", mapOf("message" to message, "selectedProvider" to offlineRecognizer.providerLabel, "fallbackReason" to message))
-                return@withContext recognizeWithVoskFallback(sessionId, maxDurationMs, languageTag, message)
-            }
-            val fullMessage = "$message Install or enable a speech recognition service."
+        if (!supported) {
+            val message = "No bundled local speech model supports ${languageDisplayName(languageTag)}. System or online speech recognition is disabled in this local-only build."
+            diagnostics.record(sessionId, "local_recognition_unavailable", mapOf("language" to languageTag))
             _state.value = _state.value.copy(
                 isStarting = false,
                 isListening = false,
                 isStopping = false,
-                errorMessage = fullMessage,
-                missingLanguageTag = null,
-                missingLanguageMessage = null
+                errorMessage = message,
+                missingLanguageTag = languageTag,
+                missingLanguageMessage = message,
+                providerLabel = "Local speech unavailable"
             )
-            throw IllegalStateException(fullMessage)
+            throw IllegalStateException(message)
         }
 
-        try {
-            diagnostics.record(
-                sessionId,
-                "android_speech_selected",
-                mapOf(
-                    "selectedProvider" to "Android SpeechRecognizer",
-                    "language" to languageTag,
-                    "preferOffline" to preferOffline,
-                    "fallbackSupported" to fallbackSupported,
-                    "recognizerService" to voiceRecognitionService(),
-                    "recognizerPackage" to voiceRecognitionPackage()
-                )
-            )
-        suspendCancellableCoroutine { continuation ->
-            val recognizer = SpeechRecognizer.createSpeechRecognizer(context.applicationContext)
-            activeRecognizer = recognizer
-            activeDiagnosticSessionId = sessionId
-            var readyForSpeech = false
-            var speechStarted = false
-            var retryCount = 0
-            var diagnosticsEnded = false
-            var peakRmsDb = Float.NEGATIVE_INFINITY
-            var lastRmsLogAtMs = 0L
-            val startedAtMs = System.currentTimeMillis()
-            lateinit var intent: Intent
-
-            fun updateStartingState() {
-                _state.value = _state.value.copy(
-                    isStarting = true,
-                    isListening = false,
-                    isStopping = false,
-                    partialTranscript = "",
-                    errorMessage = null,
-                    missingLanguageTag = null,
-                    missingLanguageMessage = null,
-                    recognizerService = voiceRecognitionService()
-                )
-            }
-
-            fun finishDiagnostics(reason: String, fields: Map<String, Any?> = emptyMap()) {
-                if (diagnosticsEnded) return
-                diagnosticsEnded = true
-                diagnostics.endSession(sessionId, reason, fields)
-            }
-
-            val timeout = Runnable {
-                diagnostics.record(
-                    sessionId,
-                    "max_duration_timeout",
-                    mapOf("readyForSpeech" to readyForSpeech, "speechStarted" to speechStarted, "retryCount" to retryCount)
-                )
-                finishDiagnostics("timeout", mapOf("timeoutMs" to maxDurationMs))
-                runCatching { recognizer.cancel() }
-                cleanupRecognizer(recognizer)
-                val message = "Speech recognition timed out after ${maxDurationMs / 1000}s."
-                _state.value = _state.value.copy(isStarting = false, isListening = false, isStopping = false, errorMessage = message)
-                if (continuation.isActive) continuation.resumeWithException(IllegalStateException(message))
-            }
-            val readyTimeout = Runnable {
-                if (!readyForSpeech && continuation.isActive) {
-                    diagnostics.record(sessionId, "ready_timeout", mapOf("timeoutMs" to READY_TIMEOUT_MS, "retryCount" to retryCount))
-                    finishDiagnostics("ready_timeout", mapOf("timeoutMs" to READY_TIMEOUT_MS))
-                    runCatching { recognizer.cancel() }
-                    cleanupRecognizer(recognizer)
-                    val message = "Android speech recognition did not become ready."
-                    _state.value = _state.value.copy(isStarting = false, isListening = false, isStopping = false, errorMessage = message)
-                    logs.log(ActionLogType.ERROR, message, "SPEECH_RECOGNIZER_READY_TIMEOUT")
-                    continuation.resumeWithException(IllegalStateException(message))
-                }
-            }
-
-            mainHandler.postDelayed(timeout, maxDurationMs)
-            mainHandler.postDelayed(readyTimeout, READY_TIMEOUT_MS)
-
-            fun cleanup() {
-                mainHandler.removeCallbacks(timeout)
-                mainHandler.removeCallbacks(readyTimeout)
-                cleanupRecognizer(recognizer)
-            }
-
-            recognizer.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {
-                    readyForSpeech = true
-                    diagnostics.record(sessionId, "onReadyForSpeech", mapOf("elapsedMs" to (System.currentTimeMillis() - startedAtMs), "provider" to "Android SpeechRecognizer"))
-                    _state.value = _state.value.copy(
-                        isStarting = false,
-                        isListening = true,
-                        isStopping = false,
-                        partialTranscript = "",
-                        errorMessage = null
-                    )
-                    logs.log(ActionLogType.RECORDING_STARTED, "Android speech recognition ready")
-                }
-
-                override fun onBeginningOfSpeech() {
-                    speechStarted = true
-                    diagnostics.record(sessionId, "onBeginningOfSpeech", mapOf("retryCount" to retryCount, "elapsedMs" to (System.currentTimeMillis() - startedAtMs), "provider" to "Android SpeechRecognizer"))
-                    logs.log(ActionLogType.RECORDING_STARTED, "Speech input detected")
-                }
-
-                override fun onRmsChanged(rmsdB: Float) {
-                    if (rmsdB > peakRmsDb) peakRmsDb = rmsdB
-                    val nowMs = SystemClock.elapsedRealtime()
-                    if (nowMs - lastRmsLogAtMs >= RMS_LOG_INTERVAL_MS) {
-                        lastRmsLogAtMs = nowMs
-                        diagnostics.record(
-                            sessionId,
-                            "onRmsChanged",
-                            mapOf("rmsDb" to rounded(rmsdB), "peakRmsDb" to rounded(peakRmsDb), "speechStarted" to speechStarted)
-                        )
-                    }
-                }
-
-                override fun onBufferReceived(buffer: ByteArray?) {
-                    diagnostics.record(sessionId, "onBufferReceived", mapOf("bytes" to (buffer?.size ?: 0)))
-                }
-
-                override fun onEndOfSpeech() {
-                    diagnostics.record(
-                        sessionId,
-                        "onEndOfSpeech",
-                        mapOf("speechStarted" to speechStarted, "peakRmsDb" to rounded(peakRmsDb), "elapsedMs" to (System.currentTimeMillis() - startedAtMs), "provider" to "Android SpeechRecognizer")
-                    )
-                    if (speechStarted) {
-                        _state.value = _state.value.copy(isStarting = false, isListening = false, isStopping = true)
-                    }
-                    logs.log(ActionLogType.RECORDING_STOPPED, "Speech input ended")
-                }
-
-                override fun onError(error: Int) {
-                    val message = SpeechRecognitionErrorMapper.messageFor(error, preferOffline, languageTag)
-                    val elapsedMs = System.currentTimeMillis() - startedAtMs
-                    diagnostics.record(
-                        sessionId,
-                        "onError",
-                        mapOf(
-                            "code" to error,
-                            "message" to message,
-                            "elapsedMs" to elapsedMs,
-                            "retryCount" to retryCount,
-                            "readyForSpeech" to readyForSpeech,
-                            "speechStarted" to speechStarted,
-                            "peakRmsDb" to rounded(peakRmsDb)
-                        )
-                    )
-                    if (
-                        continuation.isActive &&
-                        !speechStarted &&
-                        retryCount < INITIAL_SILENCE_RETRY_LIMIT &&
-                        elapsedMs < INITIAL_SILENCE_GRACE_MS &&
-                        isInitialSilenceError(error)
-                    ) {
-                        retryCount += 1
-                        readyForSpeech = false
-                        logs.log(
-                            ActionLogType.ERROR,
-                            "$message; retrying during initial speech grace window",
-                            "SPEECH_RECOGNIZER_${error}_RETRY"
-                        )
-                        diagnostics.record(
-                            sessionId,
-                            "retry_scheduled",
-                            mapOf("code" to error, "retryCount" to retryCount, "delayMs" to RECOGNIZER_RESTART_DELAY_MS)
-                        )
-                        updateStartingState()
-                        mainHandler.postDelayed({
-                            if (continuation.isActive && activeRecognizer === recognizer) {
-                                diagnostics.record(sessionId, "retry_startListening", mapOf("retryCount" to retryCount))
-                                runCatching { recognizer.startListening(intent) }
-                                    .onFailure { failure -> diagnostics.record(sessionId, "retry_startListening_failed", mapOf("message" to failure.message)) }
-                            }
-                        }, RECOGNIZER_RESTART_DELAY_MS)
-                        return
-                    }
-
-                    val willFallback = shouldFallbackToVosk(error, languageTag)
-                    if (willFallback) {
-                        diagnostics.record(sessionId, "android_speech_fallback_pending", mapOf("code" to error, "message" to message, "selectedProvider" to offlineRecognizer.providerLabel, "fallbackReason" to message))
-                    } else {
-                        finishDiagnostics("error", mapOf("code" to error, "message" to message))
-                    }
-                    cleanup()
-                    val isLanguageError = isLanguageSupportError(error)
-                    _state.value = if (willFallback) {
-                        _state.value.copy(
-                            isStarting = true,
-                            isListening = false,
-                            isStopping = false,
-                            partialTranscript = "",
-                            errorMessage = null,
-                            missingLanguageTag = null,
-                            missingLanguageMessage = null,
-                            providerLabel = offlineRecognizer.providerLabel
-                        )
-                    } else {
-                        _state.value.copy(
-                            isStarting = false,
-                            isListening = false,
-                            isStopping = false,
-                            errorMessage = message,
-                            missingLanguageTag = if (isLanguageError) languageTag else null,
-                            missingLanguageMessage = if (isLanguageError) message else null,
-                            recognizerService = voiceRecognitionService()
-                        )
-                    }
-                    logs.log(if (willFallback) ActionLogType.TRANSCRIPTION_REQUEST else ActionLogType.ERROR, message, "SPEECH_RECOGNIZER_$error")
-                    if (continuation.isActive) continuation.resumeWithException(AndroidSpeechRecognitionException(error, message))
-                }
-
-                override fun onResults(results: Bundle?) {
-                    val candidates = transcriptCandidates(results)
-                    val confidences = confidenceScores(results)
-                    val transcript = candidates.firstOrNull().orEmpty()
-                    diagnostics.record(
-                        sessionId,
-                        "onResults",
-                        transcriptFields(transcript, candidates.size) + mapOf(
-                            "alternatives" to candidates.take(MAX_TRANSCRIPT_ALTERNATIVES),
-                            "confidenceScores" to confidences,
-                            "topConfidence" to confidences.firstOrNull(),
-                            "peakRmsDb" to rounded(peakRmsDb),
-                            "elapsedMs" to (System.currentTimeMillis() - startedAtMs),
-                            "provider" to "Android SpeechRecognizer"
-                        )
-                    )
-                    cleanup()
-                    if (transcript.isBlank()) {
-                        val message = "Android speech recognition returned an empty transcript."
-                        finishDiagnostics("empty_results", mapOf("resultCount" to candidates.size))
-                        _state.value = _state.value.copy(isStarting = false, isListening = false, isStopping = false, errorMessage = message)
-                        if (continuation.isActive) continuation.resumeWithException(IllegalStateException(message))
-                        return
-                    }
-                    val finalText = appendTranscript(_state.value.finalTranscript, transcript)
-                    _state.value = _state.value.copy(
-                        isStarting = false,
-                        isListening = false,
-                        isStopping = false,
-                        partialTranscript = "",
-                        finalTranscript = finalText,
-                        errorMessage = null
-                    )
-                    logs.log(ActionLogType.RECORDING_STOPPED, "Android speech recognition stopped")
-                    logs.log(ActionLogType.TRANSCRIPTION_RESULT, transcript)
-                    finishDiagnostics("results", transcriptFields(transcript, candidates.size) + mapOf("alternatives" to candidates.take(MAX_TRANSCRIPT_ALTERNATIVES), "confidenceScores" to confidences, "provider" to "Android SpeechRecognizer"))
-                    if (continuation.isActive) continuation.resume(transcript)
-                }
-
-                override fun onPartialResults(partialResults: Bundle?) {
-                    val candidates = transcriptCandidates(partialResults)
-                    val confidences = confidenceScores(partialResults)
-                    val partial = candidates.firstOrNull().orEmpty()
-                    diagnostics.record(sessionId, "onPartialResults", transcriptFields(partial, candidates.size) + mapOf("alternatives" to candidates.take(MAX_TRANSCRIPT_ALTERNATIVES), "confidenceScores" to confidences, "provider" to "Android SpeechRecognizer"))
-                    if (partial.isNotBlank()) {
-                        _state.value = _state.value.copy(partialTranscript = partial, errorMessage = null)
-                    }
-                }
-
-                override fun onEvent(eventType: Int, params: Bundle?) {
-                    diagnostics.record(sessionId, "onEvent", mapOf("eventType" to eventType))
-                }
-            })
-
-            continuation.invokeOnCancellation {
-                mainHandler.post {
-                    diagnostics.record(sessionId, "continuation_cancelled")
-                    finishDiagnostics("cancelled")
-                    runCatching { recognizer.cancel() }
-                    cleanup()
-                    _state.value = _state.value.copy(
-                        isStarting = false,
-                        isListening = false,
-                        isStopping = false,
-                        errorMessage = "Speech recognition cancelled"
-                    )
-                }
-            }
-
-            intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, preferOffline)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, COMPLETE_SILENCE_MS)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, POSSIBLY_COMPLETE_SILENCE_MS)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, MINIMUM_INPUT_MS)
-            }
-            updateStartingState()
-            diagnostics.record(sessionId, "startListening", recognizerStartFields(preferOffline, maxDurationMs, languageTag) + mapOf("provider" to "Android SpeechRecognizer", "partialResults" to true, "maxResults" to 3))
-            runCatching { recognizer.startListening(intent) }
-                .onFailure { failure ->
-                    val message = failure.message ?: failure::class.java.simpleName
-                    finishDiagnostics("startListening_failed", mapOf("message" to message))
-                    cleanup()
-                    _state.value = _state.value.copy(isStarting = false, isListening = false, isStopping = false, errorMessage = message)
-                    if (continuation.isActive) continuation.resumeWithException(failure)
-                }
-        }
-
-        } catch (error: AndroidSpeechRecognitionException) {
-            if (shouldFallbackToVosk(error.errorCode, languageTag)) {
-                diagnostics.record(
-                    sessionId,
-                    "android_speech_failed_falling_back_to_vosk",
-                    mapOf("code" to error.errorCode, "message" to error.message)
-                )
-                return@withContext recognizeWithVoskFallback(sessionId, maxDurationMs, languageTag, error.message ?: "Android speech failed")
-            }
-            throw error
-        }
+        recognizeOffline(
+            sessionId = sessionId,
+            maxDurationMs = maxDurationMs,
+            languageTag = languageTag,
+            localOnlyReason = "Local-only mode never sends microphone audio to Android system speech services."
+        )
     }
 
     fun checkSpeechSetup(
@@ -438,54 +125,32 @@ class SpeechRecognitionController(
         languageTag: String = Locale.getDefault().toLanguageTag()
     ) {
         mainHandler.post {
-            val fallbackSupported = canUseVoskFallback(languageTag)
-            if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-                val message = if (fallbackSupported) {
-                    "Android speech recognition is unavailable, but DroidLM's built-in offline English speech is ready."
-                } else {
-                    "No Android speech recognizer is available on this device. Install or enable a speech recognition service."
-                }
-                updateSpeechSetupResult(languageTag, fallbackSupported, message, preferOffline)
-                logs.log(if (fallbackSupported) ActionLogType.ACTION_RESULT else ActionLogType.ERROR, message, "SPEECH_SETUP_RECOGNIZER_UNAVAILABLE")
-                return@post
+            val available = offlineRecognizer.supportsLanguage(languageTag)
+            val message = if (available) {
+                "Bundled local speech recognition is available for ${languageDisplayName(languageTag)}. Network speech services are not used."
+            } else {
+                "No bundled local speech model supports ${languageDisplayName(languageTag)}. Network speech services are disabled."
             }
-            val recognizerService = voiceRecognitionService()
-            _state.value = _state.value.copy(
-                speechSetupChecking = true,
-                speechSetupChecked = false,
-                speechSetupMessage = "Checking Android speech setup for ${languageDisplayName(languageTag)}...",
-                recognizerService = recognizerService
-            )
             diagnostics.record(
                 null,
-                "speech_setup_check_started",
+                "local_speech_setup_check",
                 mapOf(
-                    "preferOffline" to preferOffline,
                     "language" to languageTag,
-                    "defaultLocale" to Locale.getDefault().toLanguageTag(),
-                    "voiceRecognitionService" to recognizerService,
-                    "voiceRecognitionPackage" to voiceRecognitionPackage(),
-                    "voskFallbackSupported" to fallbackSupported
+                    "available" to available,
+                    "selectedProvider" to if (available) offlineRecognizer.providerLabel else "unavailable",
+                    "systemSpeechRecognizerAllowed" to false
                 )
             )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                checkSpeechSetupOnApi33(preferOffline, languageTag)
-            } else {
-                val message = if (fallbackSupported) {
-                    "DroidLM includes built-in offline English speech. Android ${Build.VERSION.RELEASE} cannot verify Google/OEM offline speech before recording, so DroidLM will use built-in offline English directly when offline mode is enabled."
-                } else {
-                    "Android ${Build.VERSION.RELEASE} cannot verify offline speech languages before recording. Install or check offline Android speech recognition for ${languageDisplayName(languageTag)} in Android voice input settings, then try recording again."
-                }
-                updateSpeechSetupResult(languageTag, fallbackSupported, message, preferOffline)
-                logs.log(if (fallbackSupported) ActionLogType.ACTION_RESULT else ActionLogType.ERROR, message, "SPEECH_SETUP_CHECK")
-            }
+            updateSpeechSetupResult(languageTag, available, message, preferOffline = true)
+            logs.log(if (available) ActionLogType.ACTION_RESULT else ActionLogType.ERROR, message, "LOCAL_SPEECH_SETUP")
         }
     }
-    private suspend fun recognizeWithVoskFallback(
+
+    private suspend fun recognizeOffline(
         sessionId: String,
         maxDurationMs: Long,
         languageTag: String,
-        androidFailureMessage: String
+        localOnlyReason: String
     ): String {
         if (!canUseVoskFallback(languageTag)) {
             throw IllegalStateException("Built-in offline speech currently supports English only.")
@@ -493,8 +158,8 @@ class SpeechRecognitionController(
         logs.log(ActionLogType.TRANSCRIPTION_REQUEST, "Using built-in offline English speech")
         diagnostics.record(
             sessionId,
-            "vosk_fallback_started",
-            mapOf("language" to languageTag, "androidFailureMessage" to androidFailureMessage)
+            "offline_recognition_started",
+            mapOf("language" to languageTag, "localOnlyReason" to localOnlyReason)
         )
         activeDiagnosticSessionId = sessionId
         try {
@@ -566,7 +231,7 @@ class SpeechRecognitionController(
                 }
                 diagnostics.record(
                     sessionId,
-                    if (cancelled) "vosk_fallback_cancelled" else "vosk_fallback_failed",
+                    if (cancelled) "vosk_fallback_cancelled" else "offline_recognition_failed",
                     mapOf("message" to message, "errorClass" to error::class.java.name)
                 )
                 _state.value = _state.value.copy(
