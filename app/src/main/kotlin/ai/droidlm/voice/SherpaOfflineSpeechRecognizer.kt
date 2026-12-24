@@ -22,17 +22,11 @@ import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
-import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
-import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.security.MessageDigest
 import java.util.Locale
 import kotlin.math.sqrt
 
@@ -40,8 +34,7 @@ class SherpaOfflineSpeechRecognizer(
     private val context: Context,
     private val logs: ActionLogRepository,
     private val diagnostics: SpeechDiagnosticsLogger,
-    private val model: ModelSpec = ModelSpec.parakeetAsset(),
-    private val httpClient: OkHttpClient = sharedHttpClient
+    private val model: ModelSpec = ModelSpec.parakeetAsset()
 ) : OfflineSpeechRecognizer {
     override val providerLabel: String = "Sherpa offline English speech"
 
@@ -185,27 +178,20 @@ class SherpaOfflineSpeechRecognizer(
     }
 
     private fun loadRecognizer(diagnosticSessionId: String?): OfflineRecognizer = synchronized(recognizerLock) {
-        cachedRecognizer ?: createRecognizer(resolveModel(diagnosticSessionId)).also { cachedRecognizer = it }
+        cachedRecognizer ?: createRecognizer(resolveModel()).also { cachedRecognizer = it }
     }
 
     private fun createRecognizer(resolvedModel: ResolvedModel): OfflineRecognizer {
         val config = recognizerConfig(resolvedModel.pathPrefix)
-        return when (resolvedModel.source) {
-            ModelSource.ASSET -> OfflineRecognizer(context.assets, config)
-            ModelSource.FILE -> OfflineRecognizer(null, config)
-        }
+        return OfflineRecognizer(context.assets, config)
     }
 
-    private fun resolveModel(diagnosticSessionId: String?): ResolvedModel = when (val storage = model.storage) {
-        is ModelStorage.Asset -> {
-            require(assetExists(storage.assetDir)) { "Sherpa model asset '${storage.assetDir}' is missing." }
-            require(model.requiredFiles.all { assetExists("${storage.assetDir}/$it") }) { "Sherpa model asset '${storage.assetDir}' is incomplete." }
-            ResolvedModel(pathPrefix = storage.assetDir, source = ModelSource.ASSET)
-        }
-        is ModelStorage.Download -> {
-            val dir = ensureDownloadedModel(storage, diagnosticSessionId)
-            ResolvedModel(pathPrefix = dir.absolutePath, source = ModelSource.FILE)
-        }
+    private fun resolveModel(): ResolvedModel {
+        val storage = model.storage as? ModelStorage.Asset
+            ?: error("Only bundled Sherpa model assets are supported in this local-only build.")
+        require(assetExists(storage.assetDir)) { "Sherpa model asset '${storage.assetDir}' is missing." }
+        require(model.requiredFiles.all { assetExists("${storage.assetDir}/$it") }) { "Sherpa model asset '${storage.assetDir}' is incomplete." }
+        return ResolvedModel(pathPrefix = storage.assetDir)
     }
 
     private fun recognizerConfig(pathPrefix: String): OfflineRecognizerConfig = OfflineRecognizerConfig(
@@ -241,92 +227,6 @@ class SherpaOfflineSpeechRecognizer(
         }
     }
 
-    private fun ensureDownloadedModel(storage: ModelStorage.Download, diagnosticSessionId: String?): File {
-        val target = File(context.filesDir, "sherpa/models/${model.name}")
-        val marker = File(target, READY_MARKER)
-        if (marker.isFile && model.requiredFiles.all { File(target, it).isFile }) return target
-
-        val startedAt = System.currentTimeMillis()
-        diagnostics.record(diagnosticSessionId, "sherpa_dynamic_model_download_started", mapOf("model" to model.name, "url" to storage.url, "target" to target.absolutePath))
-        val archive = downloadArchive(storage, diagnosticSessionId)
-        val temp = File(context.filesDir, "sherpa/models/${model.name}.tmp-${System.currentTimeMillis()}")
-        try {
-            extractTarBz2(archive, temp)
-            val extractedRoot = File(temp, model.name).takeIf { it.isDirectory } ?: temp
-            require(model.requiredFiles.all { File(extractedRoot, it).isFile }) { "Downloaded Sherpa model '${model.name}' is incomplete." }
-            target.deleteRecursively()
-            target.parentFile?.mkdirs()
-            extractedRoot.copyRecursively(target, overwrite = true)
-            marker.writeText(storage.sha256)
-            diagnostics.record(diagnosticSessionId, "sherpa_dynamic_model_ready", mapOf("model" to model.name, "target" to target.absolutePath, "durationMs" to (System.currentTimeMillis() - startedAt)))
-            return target
-        } finally {
-            temp.deleteRecursively()
-            archive.delete()
-        }
-    }
-
-    private fun downloadArchive(storage: ModelStorage.Download, diagnosticSessionId: String?): File {
-        val cacheDir = File(context.cacheDir, "sherpa-downloads").apply { mkdirs() }
-        val archive = File(cacheDir, storage.archiveName)
-        val temp = File(cacheDir, "${storage.archiveName}.tmp")
-        temp.delete()
-
-        val request = Request.Builder().url(storage.url).build()
-        httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("Could not download ${model.name}: HTTP ${response.code}")
-            val body = response.body ?: throw IOException("Could not download ${model.name}: empty response body")
-            val digest = MessageDigest.getInstance("SHA-256")
-            var bytes = 0L
-            body.byteStream().use { input ->
-                temp.outputStream().use { output ->
-                    val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        output.write(buffer, 0, read)
-                        digest.update(buffer, 0, read)
-                        bytes += read.toLong()
-                    }
-                }
-            }
-            val actualSha256 = digest.digest().toHexString()
-            diagnostics.record(diagnosticSessionId, "sherpa_dynamic_model_download_finished", mapOf("model" to model.name, "bytes" to bytes, "expectedBytes" to body.contentLength().takeIf { it >= 0 }, "sha256" to actualSha256))
-            if (!actualSha256.equals(storage.sha256, ignoreCase = true)) {
-                temp.delete()
-                throw IOException("Downloaded ${model.name} checksum mismatch.")
-            }
-        }
-
-        archive.delete()
-        require(temp.renameTo(archive)) { "Could not stage downloaded Sherpa model archive." }
-        return archive
-    }
-
-    private fun extractTarBz2(archive: File, targetDir: File) {
-        targetDir.deleteRecursively()
-        targetDir.mkdirs()
-        TarArchiveInputStream(BZip2CompressorInputStream(BufferedInputStream(archive.inputStream()))).use { tar ->
-            while (true) {
-                val entry = tar.nextTarEntry ?: break
-                val output = safeOutputFile(targetDir, entry.name)
-                if (entry.isDirectory) {
-                    output.mkdirs()
-                } else {
-                    output.parentFile?.mkdirs()
-                    output.outputStream().use { tar.copyTo(it) }
-                }
-            }
-        }
-    }
-
-    private fun safeOutputFile(root: File, entryName: String): File {
-        val rootPath = root.canonicalPath + File.separator
-        val output = File(root, entryName).canonicalFile
-        require(output.path.startsWith(rootPath)) { "Unsafe path in Sherpa model archive: $entryName" }
-        return output
-    }
-
     private fun assetExists(path: String): Boolean {
         val children = context.assets.list(path).orEmpty()
         if (children.isNotEmpty()) return true
@@ -340,89 +240,44 @@ class SherpaOfflineSpeechRecognizer(
 
     data class ModelSpec(
         val name: String,
-        val storage: ModelStorage,
-        val kind: Kind
+        val storage: ModelStorage
     ) {
-        enum class Kind { PARAKEET_TRANSDUCER, MOONSHINE }
-
         val requiredFiles: List<String>
-            get() = when (kind) {
-                Kind.PARAKEET_TRANSDUCER -> listOf("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")
-                Kind.MOONSHINE -> listOf("preprocess.onnx", "encode.int8.onnx", "uncached_decode.int8.onnx", "cached_decode.int8.onnx", "tokens.txt")
-            }
+            get() = listOf("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")
 
-        fun modelConfig(pathPrefix: String): OfflineModelConfig = when (kind) {
-            Kind.PARAKEET_TRANSDUCER -> OfflineModelConfig(
-                transducer = OfflineTransducerModelConfig(
-                    encoder = "$pathPrefix/encoder.int8.onnx",
-                    decoder = "$pathPrefix/decoder.int8.onnx",
-                    joiner = "$pathPrefix/joiner.int8.onnx"
-                ),
-                tokens = "$pathPrefix/tokens.txt",
-                modelType = "nemo_transducer",
-                numThreads = SHERPA_THREADS,
-            )
-            Kind.MOONSHINE -> OfflineModelConfig(
-                moonshine = OfflineMoonshineModelConfig(
-                    preprocessor = "$pathPrefix/preprocess.onnx",
-                    encoder = "$pathPrefix/encode.int8.onnx",
-                    uncachedDecoder = "$pathPrefix/uncached_decode.int8.onnx",
-                    cachedDecoder = "$pathPrefix/cached_decode.int8.onnx"
-                ),
-                tokens = "$pathPrefix/tokens.txt",
-                numThreads = SHERPA_THREADS,
-            )
-        }
+        fun modelConfig(pathPrefix: String): OfflineModelConfig = OfflineModelConfig(
+            transducer = OfflineTransducerModelConfig(
+                encoder = "$pathPrefix/encoder.int8.onnx",
+                decoder = "$pathPrefix/decoder.int8.onnx",
+                joiner = "$pathPrefix/joiner.int8.onnx"
+            ),
+            tokens = "$pathPrefix/tokens.txt",
+            modelType = "nemo_transducer",
+            numThreads = SHERPA_THREADS
+        )
 
         companion object {
-            fun parakeetDownload(): ModelSpec = ModelSpec(
-                name = "sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming",
-                storage = ModelStorage.Download(
-                    archiveName = "sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming.tar.bz2",
-                    url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming.tar.bz2",
-                    sha256 = "99f63605b3a85a54c250c0869670a687b7d6598a47bf2421515e1f839a76e150"
-                ),
-                kind = Kind.PARAKEET_TRANSDUCER
-            )
-
             fun parakeetAsset(): ModelSpec = ModelSpec(
                 name = "sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming",
-                storage = ModelStorage.Asset("sherpa/sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming"),
-                kind = Kind.PARAKEET_TRANSDUCER
-            )
-
-            fun moonshineDownload(): ModelSpec = ModelSpec(
-                name = "sherpa-onnx-moonshine-base-en-int8",
-                storage = ModelStorage.Download(
-                    archiveName = "sherpa-onnx-moonshine-base-en-int8.tar.bz2",
-                    url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-base-en-int8.tar.bz2",
-                    sha256 = "21870cecaa2e44e4e2bf63e02d1072bed183ccd10284871353bd9d24dad14e5e"
-                ),
-                kind = Kind.MOONSHINE
+                storage = ModelStorage.Asset("sherpa/sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming")
             )
         }
     }
 
     sealed class ModelStorage(val diagnosticName: String) {
         data class Asset(val assetDir: String) : ModelStorage("asset")
-        data class Download(val archiveName: String, val url: String, val sha256: String) : ModelStorage("download")
     }
 
-    private data class ResolvedModel(val pathPrefix: String, val source: ModelSource)
-
-    private enum class ModelSource { ASSET, FILE }
+    private data class ResolvedModel(val pathPrefix: String)
 
     private companion object {
-        val sharedHttpClient = OkHttpClient()
         const val SAMPLE_RATE = 16_000
         const val BUFFER_BYTES = 3200
-        const val DOWNLOAD_BUFFER_BYTES = 128 * 1024
         const val MIN_STOP_DURATION_MS = 700L
         const val INITIAL_SILENCE_MS = 8_000L
         const val SILENCE_AFTER_SPEECH_MS = 1_200L
         const val SPEECH_RMS_THRESHOLD = 450.0
         const val MAX_TRANSCRIPT_DIAGNOSTIC_CHARS = 160
-        const val READY_MARKER = ".droidlm-ready"
         const val SHERPA_THREADS = 4
     }
 }
