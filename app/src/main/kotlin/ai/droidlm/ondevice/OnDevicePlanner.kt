@@ -93,11 +93,14 @@ class OnDevicePlanner(
         _status.value = initialStatus()
     }
 
-    fun reportDownloadFailure() {
+    fun reportDownloadFailure(error: Throwable) {
+        val detail = error.message?.replace(Regex("[\\r\\n\\t]+"), " ")?.take(180)?.takeIf { it.isNotBlank() }
         _status.value = Status(
             Status.Phase.ERROR,
-            "Download failed. Check network access and available storage, then retry."
+            if (detail == null) "Local model download or preparation failed (" + error::class.java.simpleName + ")."
+            else "Local model download or preparation failed: " + detail
         )
+        logs.log(ActionLogType.ERROR, "Local model download or preparation failed (" + error::class.java.simpleName + ")")
     }
 
     fun prepareIfPossible() {
