@@ -299,7 +299,7 @@ class DroidLmViewModel(
             deps.actionLogRepository.log(ActionLogType.ACTION_RESULT, "Downloaded the local planning model")
             deps.executor.retryPlannerKeySetupRequest()
         }.onFailure { error ->
-            deps.onDevicePlanner.reportDownloadFailure(error)
+            deps.onDevicePlanner.reportDownloadFailure()
             deps.actionLogRepository.log(
                 ActionLogType.ERROR,
                 "Could not download the local planning model (${error::class.java.simpleName})"

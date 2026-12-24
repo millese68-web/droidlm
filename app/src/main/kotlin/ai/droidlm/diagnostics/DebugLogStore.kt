@@ -251,7 +251,17 @@ class DebugLogStore(
     private fun diagnosticsHealthJson(): String = jsonValue(
         linkedMapOf(
             "createdAt" to utcTimestamp(System.currentTimeMillis()),
-            "speechDiagnostics" to speechDiagnosticsLogger.healthSnapshot()
+            "speechDiagnostics" to speechDiagnosticsLogger.healthSnapshot(),
+            "localModelEvents" to actionLogs.logs.value
+                .filter { it.message.startsWith("LOCAL_MODEL_DIAG:") }
+                .take(100)
+                .map { entry ->
+                    mapOf(
+                        "timestamp" to utcTimestamp(entry.timestampMs),
+                        "event" to entry.message.removePrefix("LOCAL_MODEL_DIAG:"),
+                        "details" to entry.details
+                    )
+                }
         )
     ) + "\n"
 

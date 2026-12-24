@@ -100,6 +100,7 @@ class OnDevicePlanner(
             if (detail == null) "Local model download or preparation failed (" + error::class.java.simpleName + ")."
             else "Local model download or preparation failed: " + detail
         )
+        logModelDiagnostic("download_or_prepare_failure", "errorClass=${error::class.java.simpleName}; detail=${safeDiagnosticDetail(error.message)}")
         logs.log(ActionLogType.ERROR, "Local model download or preparation failed (" + error::class.java.simpleName + ")")
     }
 
@@ -115,6 +116,7 @@ class OnDevicePlanner(
                             if (detail == null) "Could not prepare the local planner (${error::class.java.simpleName})"
                             else "Local model preparation failed: $detail"
                         )
+                        logModelDiagnostic("prepare_failure", "errorClass=${error::class.java.simpleName}; detail=${safeDiagnosticDetail(error.message)}")
                         logs.log(ActionLogType.ERROR, "Local model preparation failed (${error::class.java.simpleName})")
                     }
                 }
@@ -141,6 +143,7 @@ class OnDevicePlanner(
                 throw IOException(unsupported.message)
             }
             _status.value = Status(Status.Phase.DOWNLOADING, "Starting local planning model download...", 0L, MODEL_BYTES, 0f)
+            logModelDiagnostic("download_started", "expectedBytes=$MODEL_BYTES; freeBytes=${StatFs(context.filesDir.absolutePath).availableBytes}")
             requireDownloadStorage()
             plannerRoot.mkdirs()
             val tempFile = File(plannerRoot, "$MODEL_FILE_NAME.download")
@@ -177,10 +180,12 @@ class OnDevicePlanner(
                     _status.value = Status(Status.Phase.ERROR, "Downloaded local planning model checksum mismatch")
                     throw IOException("Downloaded local planning model checksum mismatch")
                 }
+                logModelDiagnostic("download_checksum_verified", "downloadedBytes=${tempFile.length()}; expectedBytes=$MODEL_BYTES; sha256Matched=true")
             }
             if (modelFile.exists()) modelFile.delete()
             require(tempFile.renameTo(modelFile)) { "Could not move the downloaded local planning model into place" }
             markerFile.writeText(MODEL_SHA256)
+            logModelDiagnostic("download_installed", "modelBytes=${modelFile.length()}; markerPresent=${markerFile.isFile}")
             modelLoaded = false
             _status.value = Status(Status.Phase.DOWNLOADED, "Local planning model downloaded. Preparing...")
         }
@@ -302,6 +307,19 @@ class OnDevicePlanner(
         }
     }
 
+    private fun logModelDiagnostic(event: String, details: String) {
+        logs.log(ActionLogType.ACTION_RESULT, "LOCAL_MODEL_DIAG:$event", details.take(700))
+    }
+
+    private fun safeDiagnosticDetail(value: String?): String {
+        if (value.isNullOrBlank()) return "no_message"
+        return value
+            .replace(Regex("https?://\\S+", RegexOption.IGNORE_CASE), "<url>")
+            .replace(Regex("(?i)(/data/[^\\s:]+|/storage/[^\\s:]+)"), "<path>")
+            .replace(Regex("[\\r\\n\\t]+"), " ")
+            .take(240)
+    }
+
     private fun updateFailureStatus(fallbackMessage: String) {
         _status.value = when (status.value.phase) {
             Status.Phase.NOT_DOWNLOADED,
@@ -328,9 +346,13 @@ class OnDevicePlanner(
                 _status.value = Status(Status.Phase.READY, "Local planning ready")
                 return
             }
+            val markerMatches = markerFile.readText().trim() == MODEL_SHA256
+            logModelDiagnostic("load_preflight", "modelExists=${modelFile.isFile}; modelBytes=${modelFile.length()}; markerMatches=$markerMatches; abi=${Build.SUPPORTED_ABIS.firstOrNull().orEmpty()}; contextSize=$LOCAL_CONTEXT_SIZE; freeBytes=${StatFs(context.filesDir.absolutePath).availableBytes}")
             _status.value = Status(Status.Phase.LOADING, "Preparing local planning")
+            logModelDiagnostic("native_load_started", "engine=llama.cpp; contextSize=$LOCAL_CONTEXT_SIZE")
             engine.ensureModelLoaded(modelFile.absolutePath, LOCAL_CONTEXT_SIZE)
             modelLoaded = true
+            logModelDiagnostic("native_load_succeeded", "modelBytes=${modelFile.length()}; contextSize=$LOCAL_CONTEXT_SIZE")
             _status.value = Status(Status.Phase.READY, "Local planning ready")
             logs.log(ActionLogType.ACTION_RESULT, "Local planning model loaded", "contextSize=$LOCAL_CONTEXT_SIZE")
         }
