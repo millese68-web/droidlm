@@ -151,7 +151,7 @@ private fun DroidLmScreen(viewModel: DroidLmViewModel) {
     val pendingPlan by viewModel.pendingPlan.collectAsState()
     val plannerKeySetup by viewModel.plannerKeySetupRequest.collectAsState()
     val onDevicePlannerStatus by viewModel.onDevicePlannerStatus.collectAsState()
-    val needsOnboarding = settings.onboardingCompletedVersion < DroidLmViewModel.ONBOARDING_VERSION || !authState.signedIn || !allowlistState.allowed
+    val needsOnboarding = settings.onboardingCompletedVersion < DroidLmViewModel.ONBOARDING_VERSION
 
     var showSettings by remember { mutableStateOf(false) }
     var micGranted by remember { mutableStateOf(hasPermission(context, Manifest.permission.RECORD_AUDIO)) }
@@ -247,8 +247,6 @@ private fun DroidLmScreen(viewModel: DroidLmViewModel) {
                 item {
                     OnboardingPage(
                         settings = settings,
-                        authState = authState,
-                        allowlistState = allowlistState,
                         viewModel = viewModel,
                         plannerKeySetup = plannerKeySetup,
                         onDevicePlannerStatus = onDevicePlannerStatus,
@@ -263,10 +261,6 @@ private fun DroidLmScreen(viewModel: DroidLmViewModel) {
                         onSaveOpenAiKey = viewModel::saveOpenAiApiKey,
                         onClearOpenAiKey = viewModel::clearOpenAiApiKey,
                         onDismissPlannerKeySetup = viewModel::dismissPlannerKeySetup,
-                        onSignInWithGoogle = { viewModel.signInWithGoogle(context) },
-                        onSignInWithEmail = viewModel::signInWithEmail,
-                        onCreateAccountWithEmail = viewModel::createAccountWithEmail,
-                        onSendPasswordReset = viewModel::sendPasswordReset,
                         onDone = viewModel::completeOnboarding,
                         onOpenSettings = {
                             viewModel.completeOnboarding()
@@ -410,8 +404,6 @@ private fun MainControlRow(
 @Composable
 private fun OnboardingPage(
     settings: DroidLmSettings,
-    authState: AuthState,
-    allowlistState: AllowlistState,
     viewModel: DroidLmViewModel,
     plannerKeySetup: PlannerKeySetupRequest?,
     onDevicePlannerStatus: OnDevicePlanner.Status,
@@ -424,10 +416,6 @@ private fun OnboardingPage(
     onSaveOpenAiKey: (String) -> Unit,
     onClearOpenAiKey: () -> Unit,
     onDismissPlannerKeySetup: () -> Unit,
-    onSignInWithGoogle: () -> Unit,
-    onSignInWithEmail: (String, String) -> Unit,
-    onCreateAccountWithEmail: (String, String) -> Unit,
-    onSendPasswordReset: (String) -> Unit,
     onDone: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -441,16 +429,10 @@ private fun OnboardingPage(
                 color = DroidLmColors.TextMuted
             )
         }
-        AccountCard(
-            title = "Account",
-            description = "Sign in to finish setup.",
-            authState = authState,
-            allowlistState = allowlistState,
-            onSignInWithGoogle = onSignInWithGoogle,
-            onSignInWithEmail = onSignInWithEmail,
-            onCreateAccountWithEmail = onCreateAccountWithEmail,
-            onSendPasswordReset = onSendPasswordReset,
-        )
+        DroidCard {
+            Text("Local-only mode", fontWeight = FontWeight.SemiBold)
+            Text("Account sign-in and cloud access checks are disabled. Your commands and screen analysis stay on this device.", color = DroidLmColors.TextMuted)
+        }
         SetupStatusCard(
             accessibilityEnabled = accessibilityEnabled,
             micGranted = micGranted,
@@ -463,10 +445,8 @@ private fun OnboardingPage(
         )
 
         DroidCard {
-            val accountReady = authState.signedIn && allowlistState.allowed
-            Button(onClick = onDone, enabled = accountReady) { Text("Start using DroidLM") }
-            OutlinedButton(onClick = onOpenSettings, enabled = accountReady) { Text("Review all settings") }
-            Text(accountSetupHint(authState, allowlistState), color = DroidLmColors.TextMuted)
+            Button(onClick = onDone) { Text("Start using DroidLM") }
+            OutlinedButton(onClick = onOpenSettings) { Text("Review all settings") }
         }
     }
 

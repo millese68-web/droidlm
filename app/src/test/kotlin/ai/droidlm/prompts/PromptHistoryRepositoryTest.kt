@@ -9,7 +9,7 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class PromptHistoryRepositoryTest {
-    @Test fun recordsNewestFirstAndTrims() {
+    @Test fun recordsNewestFirstAndTrimsWithinCurrentSession() {
         val context = testContext()
         var now = 1_000L
         val repository = PromptHistoryRepository(context, maxEntries = 2, nowProvider = { now })
@@ -26,18 +26,27 @@ class PromptHistoryRepositoryTest {
         assertEquals(listOf("voice_prompt", "manual_command"), prompts.map { it.source })
     }
 
-    @Test fun persistsAndClearsPrompts() {
+    @Test fun doesNotPersistPromptsAcrossRepositoryInstances() {
         val context = testContext()
         val repository = PromptHistoryRepository(context, nowProvider = { 4_000L })
-        repository.record("open drive", "voice_prompt")
+        repository.record("private spoken command", "voice_prompt")
 
         val restored = PromptHistoryRepository(context)
-        assertEquals("open drive", restored.prompts.value.single().prompt)
-        assertEquals(4_000L, restored.prompts.value.single().timestampMs)
-
-        restored.clear()
         assertEquals(emptyList<PromptHistoryEntry>(), restored.prompts.value)
-        assertEquals(emptyList<PromptHistoryEntry>(), PromptHistoryRepository(context).prompts.value)
+        assertEquals(null, context.getSharedPreferences("prompt_history", Context.MODE_PRIVATE).getString("prompts", null))
+    }
+
+    @Test fun removesLegacyPlaintextHistoryOnInitialization() {
+        val context = testContext()
+        val preferences = context.getSharedPreferences("prompt_history", Context.MODE_PRIVATE)
+        preferences.edit()
+            .putString("prompts", """[{"prompt":"legacy private command","timestampMs":4000,"source":"voice_prompt"}]""")
+            .commit()
+
+        val repository = PromptHistoryRepository(context)
+
+        assertEquals(emptyList<PromptHistoryEntry>(), repository.prompts.value)
+        assertEquals(null, preferences.getString("prompts", null))
     }
 
     private fun testContext(): Context {

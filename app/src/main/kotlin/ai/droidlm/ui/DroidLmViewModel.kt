@@ -373,12 +373,9 @@ class DroidLmViewModel(
     }
 
     fun completeOnboarding() = viewModelScope.launch {
-        if (!deps.authRepository.authState.value.signedIn || !deps.allowlistRepository.accessState.value.allowed) {
-            deps.actionLogRepository.log(ActionLogType.ERROR, "Onboarding requires approved sign-in before completion")
-            return@launch
-        }
+        // This distribution is local-only; account sign-in and cloud allowlisting are intentionally disabled.
         deps.settingsRepository.updateOnboardingCompletedVersion(ONBOARDING_VERSION)
-        deps.actionLogRepository.log(ActionLogType.ACTION_RESULT, "Onboarding completed")
+        deps.actionLogRepository.log(ActionLogType.ACTION_RESULT, "Local-only onboarding completed")
     }
 
     fun checkSpeechSetup(preferOffline: Boolean) {
