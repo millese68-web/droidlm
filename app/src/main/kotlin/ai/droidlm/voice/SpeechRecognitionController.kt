@@ -203,7 +203,7 @@ class SpeechRecognitionController(
                     speechSetupMessage = "Using bundled local speech recognition.",
                     providerLabel = offlineRecognizer.providerLabel
                 )
-                logs.log(ActionLogType.TRANSCRIPTION_RESULT, transcript)
+                logs.log(ActionLogType.TRANSCRIPTION_RESULT, "Local speech transcription completed", "transcriptLength=" + transcript.length)
                 diagnostics.endSession(sessionId, "offline_results", transcriptFields(transcript, 1))
                 transcript
             }.getOrElse { error ->

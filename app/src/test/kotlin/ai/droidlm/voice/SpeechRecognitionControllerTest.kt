@@ -105,6 +105,8 @@ class SpeechRecognitionControllerTest {
         assertEquals("read visible orders", recognition.await())
         assertEquals(1, fakeVosk.recognitionCalls)
         assertEquals(fakeVosk.providerLabel, controller.state.value.providerLabel)
+        assertTrue(logs.logs.value.none { it.message.contains("read visible orders", ignoreCase = true) })
+        assertTrue(logs.logs.value.any { it.message == "Local speech transcription completed" })
     }
 
     @Test fun unsupportedLanguageFailsClosedInsteadOfUsingSystemSpeech() = runTest {
