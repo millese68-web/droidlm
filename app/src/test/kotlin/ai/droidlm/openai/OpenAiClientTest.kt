@@ -38,6 +38,19 @@ class OpenAiClientTest {
         }
     }
 
+    @Test fun jsonRepairIsBlockedWhenNetworkIsDisabled() = runTest {
+        MockWebServer().use { server ->
+            server.start()
+            val client = OpenAiClient(endpointProvider = { server.url("/v1/chat/completions").toString() })
+            val result = runCatching {
+                client.repairAssistantJson("sk-test", "action", "gpt-5.4-nano", "{invalid", "parse failed")
+            }
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("disabled"))
+            assertEquals(0, server.requestCount)
+        }
+    }
+
     @Test fun defaultGpt5ModelUsesMaxCompletionTokens() = runTest {
         MockWebServer().use { server ->
             server.enqueue(chatCompletion(planPreviewJson()))

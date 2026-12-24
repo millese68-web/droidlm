@@ -423,13 +423,16 @@ class OpenAiClient(
             )
     }
 
-    private fun repairAssistantJson(
+    internal fun repairAssistantJson(
         apiKey: String,
         source: String,
         model: String,
         invalidJson: String,
         errorMessage: String
     ): String {
+        if (!networkEnabled) {
+            throw IOException("OpenAI JSON repair requests are disabled in this local-only build")
+        }
         val payload = buildChatPayload(
             model = model,
             prompt = repairPrompt(source, invalidJson, errorMessage),
