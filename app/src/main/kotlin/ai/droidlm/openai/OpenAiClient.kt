@@ -381,7 +381,6 @@ class OpenAiClient(
             errorCode = "OPENAI_CLIENT_ERROR"
             RelayCallResult.Failure(errorMessage.orEmpty(), errorCode, error)
         }
-        val networkTrace = networkTraceRecorder.snapshotAndRemove(call)
         // Clear per-call network trace without persisting request or response content.
         networkTraceRecorder.snapshotAndRemove(call)
         result

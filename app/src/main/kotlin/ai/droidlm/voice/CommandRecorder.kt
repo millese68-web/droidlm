@@ -68,12 +68,10 @@ class CommandRecorder(
             if (durationMs < 400 || file.length() < 512) {
                 throw IllegalStateException("Audio clip was too short")
             }
-            debugLogStore?.retainFile(file, "audio", file.name)
             RecordedCommand(file, durationMs, "audio/mp4")
         } catch (error: Throwable) {
             debugLogStore?.recordEvent("command_recorder_failed", mapOf("message" to error.message, "errorClass" to error::class.java.name, "bytes" to file.length()))
-            debugLogStore?.retainFile(file, "audio", file.name)
-            if (!settingsRepository.settings.first().debugLoggingEnabled) file.delete()
+            file.delete()
             throw error
         } finally {
             activeRecorder = null
