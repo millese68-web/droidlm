@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Process
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import com.google.android.play.core.assetpacks.AssetPackManagerFactory
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineMoonshineModelConfig
@@ -183,15 +184,21 @@ class SherpaOfflineSpeechRecognizer(
 
     private fun createRecognizer(resolvedModel: ResolvedModel): OfflineRecognizer {
         val config = recognizerConfig(resolvedModel.pathPrefix)
-        return OfflineRecognizer(context.assets, config)
+        return when (resolvedModel.source) {
+            ModelSource.ASSET -> OfflineRecognizer(context.assets, config)
+            ModelSource.FILE -> OfflineRecognizer(null, config)
+        }
     }
 
     private fun resolveModel(): ResolvedModel {
-        val storage = model.storage as? ModelStorage.Asset
-            ?: error("Only bundled Sherpa model assets are supported in this local-only build.")
-        require(assetExists(storage.assetDir)) { "Sherpa model asset '${storage.assetDir}' is missing." }
-        require(model.requiredFiles.all { assetExists("${storage.assetDir}/$it") }) { "Sherpa model asset '${storage.assetDir}' is incomplete." }
-        return ResolvedModel(pathPrefix = storage.assetDir)
+        val storage = model.storage as? ModelStorage.AssetPack
+            ?: error("Only the fast-follow Sherpa asset pack is supported in this local-only build.")
+        val location = AssetPackManagerFactory.getInstance(context).getPackLocation(storage.packName)
+            ?: error("Sherpa speech asset pack is not available yet; the bundled Vosk offline recognizer will be used.")
+        val modelDirectory = File(location.assetsPath(), storage.assetDir)
+        require(modelDirectory.isDirectory) { "Sherpa model directory is missing from the delivered asset pack." }
+        require(model.requiredFiles.all { File(modelDirectory, it).isFile }) { "Sherpa model asset pack is incomplete." }
+        return ResolvedModel(pathPrefix = modelDirectory.absolutePath, source = ModelSource.FILE)
     }
 
     private fun recognizerConfig(pathPrefix: String): OfflineRecognizerConfig = OfflineRecognizerConfig(
@@ -259,16 +266,21 @@ class SherpaOfflineSpeechRecognizer(
         companion object {
             fun parakeetAsset(): ModelSpec = ModelSpec(
                 name = "sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming",
-                storage = ModelStorage.Asset("sherpa/sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming")
+                storage = ModelStorage.AssetPack(
+                    packName = "sherpa_parakeet",
+                    assetDir = "sherpa/sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming"
+                )
             )
         }
     }
 
     sealed class ModelStorage(val diagnosticName: String) {
-        data class Asset(val assetDir: String) : ModelStorage("asset")
+        data class AssetPack(val packName: String, val assetDir: String) : ModelStorage("fast_follow_asset_pack")
     }
 
-    private data class ResolvedModel(val pathPrefix: String)
+    private data class ResolvedModel(val pathPrefix: String, val source: ModelSource)
+
+    private enum class ModelSource { ASSET, FILE }
 
     private companion object {
         const val SAMPLE_RATE = 16_000

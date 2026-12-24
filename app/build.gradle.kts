@@ -201,6 +201,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.bihe0832.android:lib-sherpa-onnx:6.25.21")
+    implementation("com.google.android.play:asset-delivery:2.3.0")
     implementation("com.alphacephei:vosk-android:0.3.47")
 
     androidTestImplementation("androidx.test:core:1.6.1")
