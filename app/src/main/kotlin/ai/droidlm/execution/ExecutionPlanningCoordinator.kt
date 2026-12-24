@@ -424,7 +424,7 @@ internal class ExecutionPlanningCoordinator(
             )
             if (!confidencePolicy.allowed) {
                 val message = confidencePolicy.reason ?: "Planner confidence policy blocked ${step.actionLabel}"
-                debugEvent(sessionId, "plan_step_confidence_blocked", mapOf("index" to step.index, "action" to step.actionLabel, "confidence" to step.confidence.name, "message" to message))
+                debugEvent(sessionId, "plan_step_confidence_blocked", mapOf("index" to step.index, "actionType" to step.action.javaClass.simpleName, "confidence" to step.confidence.name, "message" to message))
                 return finish(ActionResult.fail(message, "PLAN_CONFIDENCE_BLOCKED"))
             }
             if (confidencePolicy.requiresConfirmation || (step.requiresConfirmation && settings.requireRiskConfirmation) || safety.needsConfirmationPrompt(settings.requireRiskConfirmation)) {
@@ -439,7 +439,7 @@ internal class ExecutionPlanningCoordinator(
             }
             logs.log(ActionLogType.ACTION_STARTED, "Plan step started", "step=${step.index}")
             last = executeAction(step.action, pending.transcript, false, sessionId)
-            debugEvent(sessionId, "plan_step_result", mapOf("index" to step.index, "action" to step.actionLabel, "success" to last.success, "message" to last.message, "errorCode" to last.errorCode))
+            debugEvent(sessionId, "plan_step_result", mapOf("index" to step.index, "actionType" to step.action.javaClass.simpleName, "success" to last.success, "message" to last.message, "errorCode" to last.errorCode))
             if (!last.success) return finish(last)
             if (step.action is DroidLmAction.NavigateToArtifactTarget && position < stepsToRun.lastIndex) {
                 debugEvent(
