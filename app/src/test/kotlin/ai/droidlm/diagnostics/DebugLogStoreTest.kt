@@ -74,7 +74,6 @@ class DebugLogStoreTest {
             assertFalse(zip.entries().asSequence().any { it.name.contains("state/") })
         }
         assertFalse(File(context.cacheDir, "droidlm-debug-logs").exists())
-        }
     }
 
     @Test fun manifestRecordsPrivacyMetadataForRetainedSensitiveCategories() = runTest {
@@ -105,7 +104,6 @@ class DebugLogStoreTest {
             assertFalse(zip.entries().asSequence().any { it.name.contains("audio/") || it.name.contains("llm/") || it.name.contains("screenshots/") })
         }
         assertFalse(File(context.cacheDir, "droidlm-debug-logs").exists())
-        }
     }
 
 
