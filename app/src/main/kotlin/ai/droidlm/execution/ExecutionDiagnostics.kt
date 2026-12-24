@@ -282,7 +282,10 @@ internal class ExecutionDiagnostics(
         }
     )
 
-    private fun actionTargetSpec(action: DroidLmAction): Map<String, Any?> = when (action) {
+    private fun actionTargetSpec(action: DroidLmAction): Map<String, Any?> = actionTargetSpecForLog(action)
+
+    companion object {
+    internal fun actionTargetSpecForLog(action: DroidLmAction): Map<String, Any?> = when (action) {
         is DroidLmAction.OpenApp -> mapOf("packageName" to action.packageName, "appName" to action.appName)
         is DroidLmAction.OpenAppStoreListing -> mapOf("packageName" to action.packageName, "appName" to action.appName)
         is DroidLmAction.Tap -> mapOf("x" to action.x, "y" to action.y)
@@ -291,26 +294,26 @@ internal class ExecutionDiagnostics(
         is DroidLmAction.LongPress -> mapOf("x" to action.x, "y" to action.y, "durationMs" to action.durationMs)
         is DroidLmAction.Swipe -> mapOf("startX" to action.startX, "startY" to action.startY, "endX" to action.endX, "endY" to action.endY, "durationMs" to action.durationMs)
         is DroidLmAction.Scroll -> mapOf("direction" to action.direction.name, "targetNodeId" to action.targetNodeId, "untilTextLength" to (action.untilText?.length ?: 0), "amount" to action.amount)
-        is DroidLmAction.TapText -> mapOf("textLength" to action.text.length, "textPreview" to action.text.take(MAX_NODE_TEXT_PREVIEW_CHARS), "role" to action.role, "containerNodeId" to action.containerNodeId)
-        is DroidLmAction.LongPressNode -> mapOf("nodeId" to action.nodeId, "textLength" to (action.text?.length ?: 0), "textPreview" to action.text?.take(MAX_NODE_TEXT_PREVIEW_CHARS), "durationMs" to action.durationMs)
-        is DroidLmAction.WaitForUi -> mapOf("textLength" to (action.text?.length ?: 0), "textPreview" to action.text?.take(MAX_NODE_TEXT_PREVIEW_CHARS), "packageName" to action.packageName, "nodeId" to action.nodeId, "timeoutMs" to action.timeoutMs)
+        is DroidLmAction.TapText -> mapOf("textLength" to action.text.length, "textLength" to action.text.length, "role" to action.role, "containerNodeId" to action.containerNodeId)
+        is DroidLmAction.LongPressNode -> mapOf("nodeId" to action.nodeId, "textLength" to (action.text?.length ?: 0), "textLength" to (action.text?.length ?: 0), "durationMs" to action.durationMs)
+        is DroidLmAction.WaitForUi -> mapOf("textLength" to (action.text?.length ?: 0), "textLength" to (action.text?.length ?: 0), "packageName" to action.packageName, "nodeId" to action.nodeId, "timeoutMs" to action.timeoutMs)
         is DroidLmAction.PressImeAction -> mapOf("imeAction" to action.action.name)
-        is DroidLmAction.DialogAction -> mapOf("buttonTextLength" to (action.buttonText?.length ?: 0), "buttonTextPreview" to action.buttonText?.take(MAX_NODE_TEXT_PREVIEW_CHARS), "role" to action.role?.name)
+        is DroidLmAction.DialogAction -> mapOf("buttonTextLength" to (action.buttonText?.length ?: 0), "buttonTextLength" to (action.buttonText?.length ?: 0), "role" to action.role?.name)
         is DroidLmAction.OpenMenu -> mapOf("menu" to action.menu.name)
-        is DroidLmAction.SelectTab -> mapOf("labelLength" to action.label.length, "labelPreview" to action.label.take(MAX_NODE_TEXT_PREVIEW_CHARS))
-        is DroidLmAction.NavigateToArtifactTarget -> mapOf("labelLength" to action.label.length, "labelPreview" to action.label.take(MAX_NODE_TEXT_PREVIEW_CHARS), "nodeId" to action.nodeId, "kind" to action.kind)
-        is DroidLmAction.SetToggle -> mapOf("labelLength" to (action.label?.length ?: 0), "labelPreview" to action.label?.take(MAX_NODE_TEXT_PREVIEW_CHARS), "nodeId" to action.nodeId, "value" to action.value)
-        is DroidLmAction.ExpandCollapse -> mapOf("labelLength" to (action.label?.length ?: 0), "labelPreview" to action.label?.take(MAX_NODE_TEXT_PREVIEW_CHARS), "nodeId" to action.nodeId, "expanded" to action.expanded)
-        is DroidLmAction.SetSlider -> mapOf("labelLength" to (action.label?.length ?: 0), "labelPreview" to action.label?.take(MAX_NODE_TEXT_PREVIEW_CHARS), "nodeId" to action.nodeId, "value" to action.value, "percent" to action.percent)
+        is DroidLmAction.SelectTab -> mapOf("labelLength" to action.label.length, "labelLength" to action.label.length)
+        is DroidLmAction.NavigateToArtifactTarget -> mapOf("labelLength" to action.label.length, "labelLength" to action.label.length, "nodeId" to action.nodeId, "kind" to action.kind)
+        is DroidLmAction.SetToggle -> mapOf("labelLength" to (action.label?.length ?: 0), "labelLength" to (action.label?.length ?: 0), "nodeId" to action.nodeId, "value" to action.value)
+        is DroidLmAction.ExpandCollapse -> mapOf("labelLength" to (action.label?.length ?: 0), "labelLength" to (action.label?.length ?: 0), "nodeId" to action.nodeId, "expanded" to action.expanded)
+        is DroidLmAction.SetSlider -> mapOf("labelLength" to (action.label?.length ?: 0), "labelLength" to (action.label?.length ?: 0), "nodeId" to action.nodeId, "value" to action.value, "percent" to action.percent)
         is DroidLmAction.Refresh -> mapOf("targetNodeId" to action.targetNodeId)
-        is DroidLmAction.FindTextOnScreen -> mapOf("textLength" to action.text.length, "textPreview" to action.text.take(MAX_NODE_TEXT_PREVIEW_CHARS), "tapOnMatch" to action.tapOnMatch)
+        is DroidLmAction.FindTextOnScreen -> mapOf("textLength" to action.text.length, "textLength" to action.text.length, "tapOnMatch" to action.tapOnMatch)
         is DroidLmAction.SearchAccessibilityContent -> mapOf("queryLength" to (action.query?.length ?: 0), "sectionLength" to (action.sectionLabel?.length ?: 0), "excludeLength" to (action.exclude?.length ?: 0), "ordinal" to action.ordinal, "maxMatches" to action.maxMatches)
         is DroidLmAction.SwitchApp -> mapOf("appName" to action.appName, "packageName" to action.packageName)
         is DroidLmAction.OpenUrl -> mapOf("urlLength" to action.url.length)
         is DroidLmAction.OpenDeepLink -> mapOf("uriLength" to action.uri.length)
-        is DroidLmAction.PickFromChooser -> mapOf("itemTextLength" to action.itemText.length, "itemTextPreview" to action.itemText.take(MAX_NODE_TEXT_PREVIEW_CHARS))
-        is DroidLmAction.PickFile -> mapOf("fileNameLength" to action.fileName.length, "fileNamePreview" to action.fileName.take(MAX_NODE_TEXT_PREVIEW_CHARS))
-        is DroidLmAction.PickPhoto -> mapOf("photoLabelLength" to action.photoLabel.length, "photoLabelPreview" to action.photoLabel.take(MAX_NODE_TEXT_PREVIEW_CHARS))
+        is DroidLmAction.PickFromChooser -> mapOf("itemTextLength" to action.itemText.length, "itemTextLength" to action.itemText.length)
+        is DroidLmAction.PickFile -> mapOf("fileNameLength" to action.fileName.length, "fileNameLength" to action.fileName.length)
+        is DroidLmAction.PickPhoto -> mapOf("photoLabelLength" to action.photoLabel.length, "photoLabelLength" to action.photoLabel.length)
         is DroidLmAction.ShareToApp -> mapOf("appName" to action.appName, "packageName" to action.packageName)
         is DroidLmAction.PermissionDecision -> mapOf("allow" to action.allow)
         is DroidLmAction.TypeText -> mapOf("textLength" to action.text.length, "clear" to action.clear)
@@ -319,26 +322,26 @@ internal class ExecutionDiagnostics(
         is DroidLmAction.InsertText -> mapOf("textLength" to action.text.length)
         is DroidLmAction.ReplaceSelection -> mapOf("textLength" to action.text.length)
         is DroidLmAction.SetFullText -> mapOf("nodeId" to action.nodeId, "textLength" to action.text.length)
-        is DroidLmAction.MoveCursor -> mapOf("targetDescriptionLength" to action.targetDescription.length, "targetDescriptionPreview" to action.targetDescription.take(MAX_NODE_TEXT_PREVIEW_CHARS))
-        is DroidLmAction.TapTextAnchor -> mapOf("anchorTextLength" to action.anchorText.length, "anchorTextPreview" to action.anchorText.take(MAX_NODE_TEXT_PREVIEW_CHARS), "anchorPosition" to action.anchorPosition.name)
+        is DroidLmAction.MoveCursor -> mapOf("targetDescriptionLength" to action.targetDescription.length, "targetDescriptionLength" to action.targetDescription.length)
+        is DroidLmAction.TapTextAnchor -> mapOf("anchorTextLength" to action.anchorText.length, "anchorTextLength" to action.anchorText.length, "anchorPosition" to action.anchorPosition.name)
         is DroidLmAction.AnalyzeScreenshot -> mapOf("goalLength" to action.goal.length)
         is DroidLmAction.VerifyTextChange -> mapOf("expectedTextLength" to action.expectedText.length)
         is DroidLmAction.InsertTextAtAnchor -> mapOf(
             "anchorTextLength" to action.anchorText.length,
-            "anchorTextPreview" to action.anchorText.take(MAX_NODE_TEXT_PREVIEW_CHARS),
+            "anchorTextLength" to action.anchorText.length,
             "anchorPosition" to action.anchorPosition.name,
             "textLength" to action.text.length,
-            "sectionLabel" to action.sectionLabel,
+            "sectionLabelLength" to (action.sectionLabel?.length ?: 0),
             "occurrenceIndex" to action.occurrenceIndex
         )
         is DroidLmAction.ReplaceTextRange -> mapOf(
             "targetTextLength" to action.targetText.length,
             "replacementTextLength" to action.replacementText.length,
-            "sectionLabel" to action.sectionLabel,
+            "sectionLabelLength" to (action.sectionLabel?.length ?: 0),
             "occurrenceIndex" to action.occurrenceIndex
         )
         is DroidLmAction.ApplyDocumentEdits -> mapOf(
-            "sectionLabel" to action.sectionLabel,
+            "sectionLabelLength" to (action.sectionLabel?.length ?: 0),
             "editCount" to action.edits.size,
             "operations" to action.edits.joinToString(",") { it.operation.name }
         )
@@ -365,7 +368,7 @@ internal class ExecutionDiagnostics(
         DroidLmAction.Done -> emptyMap()
     }
 
-    companion object {
+
         val MISSING_OR_UNLAUNCHABLE_APP_ERRORS = setOf("APP_NOT_INSTALLED", "APP_DISABLED", "APP_NOT_LAUNCHABLE", "APP_NOT_FOUND")
         private val OPEN_APP_PREFIXES = listOf("open my ", "open the ", "open ", "launch my ", "launch the ", "launch ", "start my ", "start the ", "start ")
         private const val MAX_NODE_TEXT_PREVIEW_CHARS = 80
