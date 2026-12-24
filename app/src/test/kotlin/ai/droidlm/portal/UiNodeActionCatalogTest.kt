@@ -19,9 +19,11 @@ class UiNodeActionCatalogTest {
             addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, "Scroll forward"))
         }
 
+        node.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_EXPAND)
         val actions = UiNodeActionCatalog.fromAccessibilityNode(node)
 
         val click = actions.first { it.name == "CLICK" }
+        assertFalse(actions.first { it.name == "EXPAND" }.safe)
         assertEquals(AccessibilityNodeInfo.ACTION_CLICK, click.androidActionId)
         assertEquals("Open", click.label)
         assertEquals("TAP_NODE", click.droidLmAction)

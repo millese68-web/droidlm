@@ -79,7 +79,7 @@ object UiNodeActionCatalog {
         droidLmAction: String? = null,
         requiresArgs: Boolean = false,
         argSchema: Map<String, String> = emptyMap(),
-        safe: Boolean = true
+        safe: Boolean = false
     ): ActionSpec? = optionalAccessibilityActionId(fieldName)?.let { id ->
         ActionSpec(name, id, droidLmAction, requiresArgs, argSchema, safe)
     }
