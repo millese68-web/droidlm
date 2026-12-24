@@ -563,7 +563,6 @@ private fun SettingsPage(
 }
 
 @Composable
-@Composable
 private fun TargetAppAllowlistSection(settings: DroidLmSettings, viewModel: DroidLmViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -658,7 +657,7 @@ private fun TargetAppAllowlistSection(settings: DroidLmSettings, viewModel: Droi
     if (showPicker) {
         AlertDialog(
             onDismissRequest = { showPicker = false },
-            title = { Text("Choose allowed apps (\${installedApps.size})") },
+            title = { Text("Choose allowed apps (" + installedApps.size + ")") },
             text = {
                 LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
                     items(installedApps, key = { it.first }) { app ->
