@@ -35,93 +35,17 @@ class DebugLogStore(
         speechDiagnosticsLogger.record(null, "debug_$event", fields)
     }
 
-    suspend fun retainFile(source: File, category: String, suggestedName: String = source.name): File? = withContext(Dispatchers.IO) {
-        if (!isEnabled()) return@withContext null
-        pruneCaptureFiles()
-        if (!source.isFile || source.length() <= 0L) {
-            recordEvent(
-                "file_retention_skipped",
-                mapOf("category" to category, "sourceName" to source.name, "reason" to "missing_or_empty", "sourceBytes" to source.length())
-            )
-            return@withContext null
-        }
-        val target = uniqueFile(category, suggestedName.ifBlank { source.name })
-        runCatching {
-            source.copyTo(target, overwrite = false)
-            recordEvent(
-                "file_retained",
-                mapOf(
-                    "category" to category,
-                    "sourceName" to source.name,
-                    "sourceBytes" to source.length(),
-                    "retainedName" to target.name,
-                    "retainedBytes" to target.length()
-                )
-            )
-            target
-        }.onFailure { error ->
-            recordEvent(
-                "file_retention_failed",
-                mapOf("category" to category, "sourceName" to source.name, "sourceBytes" to source.length(), "message" to error.message)
-            )
-        }.getOrNull()
-    }
+    /**
+     * Raw capture retention is disabled in this local-only build.
+     * These nullable methods remain as compatibility shims for callers from older code.
+     */
+    suspend fun retainFile(source: File, category: String, suggestedName: String = source.name): File? = null
 
-    suspend fun retainScreenshot(bitmap: Bitmap, source: String): File? = withContext(Dispatchers.IO) {
-        if (!isEnabled()) return@withContext null
-        pruneCaptureFiles()
-        val file = uniqueFile("screenshots", "droidlm-screenshot-${utcTimestampForFile(System.currentTimeMillis())}-${safeName(source)}.png")
-        recordEvent("screenshot_retention_started", mapOf("source" to source, "width" to bitmap.width, "height" to bitmap.height, "targetName" to file.name))
-        runCatching {
-            val compressed = FileOutputStream(file).use { output -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, output) }
-            if (!compressed) error("Bitmap compression returned false")
-            file.takeIf { it.length() > 0L }?.also {
-                recordEvent(
-                    "screenshot_retained",
-                    mapOf("source" to source, "retainedName" to it.name, "retainedBytes" to it.length(), "width" to bitmap.width, "height" to bitmap.height)
-                )
-            } ?: run {
-                file.delete()
-                recordEvent("screenshot_retention_failed", mapOf("source" to source, "reason" to "empty_file", "width" to bitmap.width, "height" to bitmap.height))
-                null
-            }
-        }.onFailure { error ->
-            file.delete()
-            recordEvent("screenshot_retention_failed", mapOf("source" to source, "message" to error.message, "width" to bitmap.width, "height" to bitmap.height))
-        }.getOrNull()
-    }
+    suspend fun retainScreenshot(bitmap: Bitmap, source: String): File? = null
 
-    suspend fun retainText(category: String, source: String, text: String, extension: String = "txt"): File? = withContext(Dispatchers.IO) {
-        if (!isEnabled()) return@withContext null
-        pruneCaptureFiles()
-        val suffix = extension.trim().trimStart('.').ifBlank { "txt" }
-        val file = uniqueFile(category, "droidlm-${safeName(category)}-${utcTimestampForFile(System.currentTimeMillis())}-${safeName(source)}.$suffix")
-        runCatching {
-            file.writeText(text, Charsets.UTF_8)
-            file.takeIf { it.length() > 0L }?.also {
-                recordEvent(
-                    "text_retained",
-                    mapOf("category" to category, "source" to source, "retainedName" to it.name, "retainedBytes" to it.length())
-                )
-            } ?: run {
-                file.delete()
-                recordEvent("text_retention_failed", mapOf("category" to category, "source" to source, "reason" to "empty_file"))
-                null
-            }
-        }.onFailure { error ->
-            file.delete()
-            recordEvent("text_retention_failed", mapOf("category" to category, "source" to source, "message" to error.message))
-        }.getOrNull()
-    }
+    suspend fun retainText(category: String, source: String, text: String, extension: String = "txt"): File? = null
 
-    suspend fun createRetainedFile(category: String, extension: String, source: String): File? = withContext(Dispatchers.IO) {
-        if (!isEnabled()) return@withContext null
-        pruneCaptureFiles()
-        val suffix = extension.trim().trimStart('.').ifBlank { "bin" }
-        uniqueFile(category, "droidlm-${safeName(category)}-${utcTimestampForFile(System.currentTimeMillis())}-${safeName(source)}.$suffix").also {
-            recordEvent("retained_file_created", mapOf("category" to category, "source" to source, "extension" to suffix, "targetName" to it.name))
-        }
-    }
+    suspend fun createRetainedFile(category: String, extension: String, source: String): File? = null
 
     suspend fun createBundle(issueDescription: String? = null): File? = withContext(Dispatchers.IO) {
         pruneCaptureFiles()

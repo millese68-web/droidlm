@@ -61,7 +61,7 @@ class DebugLogStoreTest {
 
         settingsRepository.updateDebugLoggingEnabled(true)
         diagnosticsLogger.setEnabled(true)
-        assertNotNull(debugLogStore.retainText("state", "test", "diagnostic body"))
+        assertEquals(null, debugLogStore.retainText("state", "test", "diagnostic body"))
 
         val bundle = debugLogStore.createBundle(description)
 
@@ -89,8 +89,8 @@ class DebugLogStoreTest {
 
         settingsRepository.updateDebugLoggingEnabled(true)
         diagnosticsLogger.setEnabled(true)
-        assertNotNull(debugLogStore.retainText("audio", "test-audio", "pcm bytes", extension = "pcm"))
-        assertNotNull(debugLogStore.retainText("llm", "plan-preview", "{}", extension = "json"))
+        assertEquals(null, debugLogStore.retainText("audio", "test-audio", "pcm bytes", extension = "pcm"))
+        assertEquals(null, debugLogStore.retainText("llm", "plan-preview", "{}", extension = "json"))
 
         val bundle = debugLogStore.createBundle("network timeout")
 
@@ -120,19 +120,17 @@ class DebugLogStoreTest {
         settingsRepository.updateDebugLoggingEnabled(true)
         diagnosticsLogger.setEnabled(true)
 
-        val expired = debugLogStore.retainText("screenshots", "expired", "old screen pixels")
-        val fresh = debugLogStore.retainText("state", "fresh", "safe metadata")
-        assertNotNull(expired)
-        assertNotNull(fresh)
-        expired!!.setLastModified(System.currentTimeMillis() - 8L * 24 * 60 * 60 * 1_000)
+        val legacyCaptureDirectory = File(context.cacheDir, "droidlm-debug-logs/screenshots")
+        legacyCaptureDirectory.mkdirs()
+        val legacyScreenshot = File(legacyCaptureDirectory, "legacy-screen.png")
+        legacyScreenshot.writeText("old screen pixels")
+        assertEquals(null, debugLogStore.retainText("state", "fresh", "safe metadata"))
 
         val bundle = debugLogStore.createBundle()
         assertNotNull(bundle)
-        assertFalse(expired.exists())
-        assertFalse(fresh!!.exists())
+        assertFalse(legacyScreenshot.exists())
         ZipFile(bundle!!).use { zip ->
-            assertFalse(zip.entries().asSequence().any { it.name.contains("expired") })
-            assertFalse(zip.entries().asSequence().any { it.name.contains("fresh") })
+            assertFalse(zip.entries().asSequence().any { it.name.contains("legacy-screen") })
         }
         assertFalse(File(context.cacheDir, "droidlm-debug-logs").exists())
     }
