@@ -269,7 +269,6 @@ internal class ExecutionActionRunner(
             )
         )
         if (screenshot.success && screenshot.bitmap != null) {
-            debugLogStore?.retainScreenshot(screenshot.bitmap, "take-screenshot")
         }
         return if (screenshot.success) ActionResult.ok("Screenshot captured") else ActionResult.fail(screenshot.message, screenshot.errorCode)
     }
@@ -363,7 +362,6 @@ internal class ExecutionActionRunner(
             return ActionResult.fail(screenshot.message, screenshot.errorCode)
         }
 
-        debugLogStore?.retainScreenshot(screenshot.bitmap, "cloud-screenshot-analysis")
         logs.log(ActionLogType.SCREENSHOT_CAPTURED, "Screenshot captured for cloud analysis")
 
         val deviceContextStartedAt = System.currentTimeMillis()
@@ -448,7 +446,6 @@ internal class ExecutionActionRunner(
             )
         )
         if (!screenshot.success || screenshot.bitmap == null) return ActionResult.fail(screenshot.message, screenshot.errorCode)
-        debugLogStore?.retainScreenshot(screenshot.bitmap, "ocr-screen")
         logs.log(ActionLogType.SCREENSHOT_CAPTURED, "Screenshot captured for OCR")
         logs.log(ActionLogType.OCR_STARTED, "Running on-device OCR")
         val deviceContextStartedAt = System.currentTimeMillis()
