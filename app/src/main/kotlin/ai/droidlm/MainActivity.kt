@@ -10,6 +10,7 @@ import ai.droidlm.intent.ActionUiFormatter
 import ai.droidlm.logs.ActionLogEntry
 import ai.droidlm.ondevice.OnDevicePlanner
 import ai.droidlm.settings.DroidLmSettings
+import ai.droidlm.execution.TargetAppAllowlist
 import ai.droidlm.update.DebugUpdateUiState
 import ai.droidlm.update.compactDebugVersionName
 
@@ -523,6 +524,7 @@ private fun SettingsPage(
         )
         SettingsSectionDivider()
         AssistantSettingsSection(settings, onDevicePlannerStatus, viewModel)
+        TargetAppAllowlistSection(settings, viewModel)
         VersionFooter()
     }
 
@@ -545,6 +547,18 @@ private fun SettingsPage(
                 onDismiss = { showPlannerSetupDialog = false }
             )
         }
+    }
+}
+
+@Composable
+private fun TargetAppAllowlistSection(settings: DroidLmSettings, viewModel: DroidLmViewModel) {
+    var packageText by remember(settings.packageAllowlist) { mutableStateOf(settings.packageAllowlist) }
+    DroidCard {
+        Text("Target app allowlist", fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif, fontSize = 20.sp)
+        Text("Agent app launching is blocked unless the package ID is listed here. Enter only the apps you want DroidLM to open, one package ID per line or separated by commas. An empty list blocks all app launches.", color = DroidLmColors.TextMuted)
+        OutlinedTextField(value = packageText, onValueChange = { packageText = it }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 5, label = { Text("Allowed package IDs") })
+        Button(onClick = { viewModel.updatePackageAllowlist(packageText) }, modifier = Modifier.fillMaxWidth()) { Text("Save target apps") }
+        Text(if (settings.packageAllowlist.isBlank()) "Current state: no apps allowed" else "Saved package IDs: " + TargetAppAllowlist.parse(settings.packageAllowlist).size, color = DroidLmColors.TextMuted, fontSize = 13.sp)
     }
 }
 

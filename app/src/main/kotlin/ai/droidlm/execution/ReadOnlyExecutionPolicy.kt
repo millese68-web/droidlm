@@ -10,6 +10,15 @@ import ai.droidlm.intent.displayName
  * This policy is evaluated immediately before action dispatch. It is not a
  * replacement for removing mutating capabilities from the accessibility layer.
  */
+internal object TargetAppAllowlist {
+    fun parse(value: String): Set<String> = value.split(',', ';', '\n').map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
+    fun permits(packageName: String, allowlist: String, denylist: String = ""): Boolean {
+        val target = packageName.trim().lowercase()
+        if (target.isBlank()) return false
+        return target in parse(allowlist) && target !in parse(denylist)
+    }
+}
+
 internal object ReadOnlyExecutionPolicy {
     fun rejectionReason(action: DroidLmAction): String? = when (action) {
         is DroidLmAction.NoOp,

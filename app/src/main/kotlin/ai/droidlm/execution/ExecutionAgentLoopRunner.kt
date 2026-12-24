@@ -107,7 +107,9 @@ internal class ExecutionAgentLoopRunner(
             uiState.value = uiState.value.copy(status = "Agent turn $turn/${budgets.maxTurns} (${totalToolCalls}/${budgets.maxToolCallsTotal} tools)")
             var currentState = runCatching { portalController.getState() }.getOrNull()
             val deviceContext = runCatching { deviceContextAggregator.collect(goal, currentState, history, diagnosticSessionId) }.getOrNull()
-            val packages = deviceContext?.packages ?: runCatching { appInventoryRepository.getInstalledApps() }.getOrDefault(emptyList())
+            val allowedPackageNames = TargetAppAllowlist.parse(settings.packageAllowlist)
+            val packages = (deviceContext?.packages ?: runCatching { appInventoryRepository.getInstalledApps() }.getOrDefault(emptyList()))
+                .filter { it.packageName.trim().lowercase() in allowedPackageNames }
             val activeApp = deviceContext?.activeApp ?: runCatching { appInventoryRepository.activeAppFor(currentState) }.getOrNull()
             debugEvent(
                 diagnosticSessionId,
@@ -166,7 +168,7 @@ internal class ExecutionAgentLoopRunner(
             var shouldObserveAgain = false
             for (call in decision.toolCalls) {
                 val beforeToolState = currentState
-                val executionResult = agentToolRegistry.toExecution(call, beforeToolState, packages, callsByTool)
+                val executionResult = agentToolRegistry.toExecution(call, beforeToolState, packages, callsByTool, allowedPackageNames)
                 if (executionResult.isFailure) {
                     val error = executionResult.exceptionOrNull()
                     debugEvent(diagnosticSessionId, "agent_tool_validation_failed", mapOf("turn" to turn, "tool" to call.name, "message" to error?.message))

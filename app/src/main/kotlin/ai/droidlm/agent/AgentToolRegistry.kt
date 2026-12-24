@@ -18,7 +18,8 @@ class AgentToolRegistry(
         call: AgentToolCall,
         state: PortalState?,
         packages: List<AppPackage>,
-        callsSoFarByTool: Map<String, Int> = emptyMap()
+        callsSoFarByTool: Map<String, Int> = emptyMap(),
+        allowedPackageNames: Set<String> = emptySet()
     ): Result<AgentToolExecution> {
         val spec = specs[call.name]
             ?: return Result.failure(IllegalArgumentException("Unknown agent tool: ${call.name}"))
@@ -28,7 +29,7 @@ class AgentToolRegistry(
         }
         val action = runCatching { call.toAction() }
             .getOrElse { return Result.failure(it) }
-        validateAction(action, state, packages)?.let { return Result.failure(IllegalArgumentException(it)) }
+        validateAction(action, state, packages, allowedPackageNames)?.let { return Result.failure(IllegalArgumentException(it)) }
         return Result.success(AgentToolExecution(call, spec, action))
     }
 
@@ -47,8 +48,8 @@ class AgentToolRegistry(
         return relayClient.parsePlanActionJson(obj.toString())
     }
 
-    private fun validateAction(action: DroidLmAction, state: PortalState?, packages: List<AppPackage>): String? = when (action) {
-        is DroidLmAction.OpenApp -> validateLaunchablePackage(action.packageName, packages)
+    private fun validateAction(action: DroidLmAction, state: PortalState?, packages: List<AppPackage>, allowedPackageNames: Set<String>): String? = when (action) {
+        is DroidLmAction.OpenApp -> if (action.packageName.trim().lowercase() !in allowedPackageNames) "App package is not in the configured target-app allowlist" else validateLaunchablePackage(action.packageName, packages)
         is DroidLmAction.OpenAppStoreListing -> validatePackageName(action.packageName)
         is DroidLmAction.SwitchApp -> action.packageName?.let { validateLaunchablePackage(it, packages) }
         is DroidLmAction.ShareToApp -> action.packageName?.let { validateLaunchablePackage(it, packages) }

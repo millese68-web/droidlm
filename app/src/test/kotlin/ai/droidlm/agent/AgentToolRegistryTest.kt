@@ -28,10 +28,22 @@ class AgentToolRegistryTest {
 
     @Test fun acceptsLaunchableOpenApp() {
         val call = AgentToolCall("call_1", "OPEN_APP", JSONObject().put("packageName", "installed.pkg"), "")
-        val result = registry.toExecution(call, null, listOf(AppPackage("installed.pkg", "Installed", enabled = true, launchable = true)))
+        val result = registry.toExecution(call, null, listOf(AppPackage("installed.pkg", "Installed", enabled = true, launchable = true)), allowedPackageNames = setOf("installed.pkg"))
 
         assertTrue(result.isSuccess)
         assertTrue(result.getOrThrow().action is DroidLmAction.OpenApp)
+    }
+
+    @Test fun rejectsOpenAppWhenAllowlistIsEmpty() {
+        val call = AgentToolCall("call_1", "OPEN_APP", JSONObject().put("packageName", "installed.pkg"), "")
+        val result = registry.toExecution(call, null, listOf(AppPackage("installed.pkg", "Installed", enabled = true, launchable = true)))
+        assertTrue(result.isFailure)
+    }
+
+    @Test fun rejectsOpenAppOutsideAllowlist() {
+        val call = AgentToolCall("call_1", "OPEN_APP", JSONObject().put("packageName", "other.pkg"), "")
+        val result = registry.toExecution(call, null, listOf(AppPackage("other.pkg", "Other", enabled = true, launchable = true)), allowedPackageNames = setOf("installed.pkg"))
+        assertTrue(result.isFailure)
     }
 
     @Test fun rejectsArtifactNavigationToolInReadonlyMode() {

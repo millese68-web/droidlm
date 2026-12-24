@@ -9,6 +9,15 @@ import org.junit.Test
 
 class ReadOnlyExecutionPolicyTest {
     @Test
+    fun targetAppAllowlistFailsClosedAndHonorsDenylist() {
+        assertEquals(false, TargetAppAllowlist.permits("com.example.app", ""))
+        assertEquals(false, TargetAppAllowlist.permits("com.example.app", "com.other.app"))
+        assertEquals(true, TargetAppAllowlist.permits("com.example.app", "com.example.app"))
+        assertEquals(false, TargetAppAllowlist.permits("com.example.app", "com.example.app", "com.example.app"))
+        assertEquals(setOf("com.one", "com.two"), TargetAppAllowlist.parse(" com.one,\ncom.two; "))
+    }
+
+    @Test
     fun permitsOnlyReadOnlyNavigationAndObservationActions() {
         assertNull(ReadOnlyExecutionPolicy.rejectionReason(DroidLmAction.OpenApp("DiDi", "com.sdu.didi.psnger", "open target app")))
         assertNull(ReadOnlyExecutionPolicy.rejectionReason(DroidLmAction.PressBack))

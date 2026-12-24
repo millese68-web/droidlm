@@ -53,6 +53,14 @@ internal class ExecutionActionRunner(
             logs.log(ActionLogType.ERROR, blocked.message, blocked.errorCode)
             return if (finishState) finish(blocked) else blocked
         }
+        if (action is DroidLmAction.OpenApp) {
+            val settings = settingsRepository.settings.first()
+            if (!TargetAppAllowlist.permits(action.packageName, settings.packageAllowlist, settings.packageDenylist)) {
+                val blocked = ActionResult.fail("App launch blocked: add this package to the target-app allowlist first", "TARGET_APP_NOT_ALLOWED")
+                logs.log(ActionLogType.ERROR, blocked.message, blocked.errorCode)
+                return if (finishState) finish(blocked) else blocked
+            }
+        }
         logs.log(ActionLogType.ACTION_STARTED, action.displayName())
         val traceEnabled = diagnostics.isEnabledNow()
         val actionStartedAt = System.currentTimeMillis()

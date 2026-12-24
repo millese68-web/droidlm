@@ -265,6 +265,7 @@ class DroidLmViewModel(
     fun rejectPending() = deps.executor.respondToConfirmation(false)
 
     fun updateOpenAiModel(value: String) = viewModelScope.launch { deps.settingsRepository.updateOpenAiModel(value) }
+    fun updatePackageAllowlist(value: String) = viewModelScope.launch { deps.settingsRepository.updatePackageAllowlist(value) }
     fun updatePrivacyMode(value: Boolean) = viewModelScope.launch {
         deps.settingsRepository.updatePrivacyModeEnabled(value)
         if (value) {
