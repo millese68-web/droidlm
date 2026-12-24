@@ -1,5 +1,7 @@
 package ai.droidlm.diagnostics
 
+import ai.droidlm.BuildConfig
+
 object DebugLogUploadEndpoint {
     @Volatile
     private var overrideUrlForTesting: String? = null

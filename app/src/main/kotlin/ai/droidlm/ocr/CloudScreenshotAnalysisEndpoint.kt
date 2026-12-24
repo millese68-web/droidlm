@@ -1,5 +1,7 @@
 package ai.droidlm.ocr
 
+import ai.droidlm.BuildConfig
+
 object CloudScreenshotAnalysisEndpoint {
     @Volatile
     private var overrideUrlForTesting: String? = null
