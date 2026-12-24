@@ -52,12 +52,12 @@ internal class PushToTalkSessionRunner(
             )
             deps.actionLogRepository.log(
                 if (cancelled) ActionLogType.CANCELLED else ActionLogType.ERROR,
-                error.message ?: "Push-to-talk failed"
+                if (cancelled) "Push-to-talk cancelled" else "Push-to-talk failed"
             )
             if (!cancelled) {
                 deps.overlayRuntime.showNotice(
                     title = "Command failed",
-                    details = error.message ?: "Push-to-talk failed",
+                    details = "Push-to-talk failed. Check local diagnostics for the error category.",
                     kind = OverlayNoticeKind.ERROR
                 )
             }

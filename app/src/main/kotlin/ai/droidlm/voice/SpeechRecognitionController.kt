@@ -211,7 +211,7 @@ class SpeechRecognitionController(
                 val message = if (cancelled) {
                     "Local speech recognition cancelled."
                 } else {
-                    "Local speech recognition failed: ${error.message ?: error::class.java.simpleName}"
+                    "Local speech recognition failed."
                 }
                 diagnostics.record(
                     sessionId,

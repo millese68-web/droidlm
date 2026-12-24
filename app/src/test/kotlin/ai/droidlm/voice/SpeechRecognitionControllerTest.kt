@@ -109,6 +109,32 @@ class SpeechRecognitionControllerTest {
         assertTrue(logs.logs.value.any { it.message == "Local speech transcription completed" })
     }
 
+    @Test fun recognizerFailureTextIsNotWrittenToActionLogs() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val logs = ActionLogRepository()
+        val diagnostics = SpeechDiagnosticsLogger(context, SettingsRepository(context), logs)
+        val secret = "private pickup at Nanyang station"
+        val failing = FakeOfflineRecognizer(
+            providerLabel = "Local English",
+            failure = IllegalStateException(secret)
+        )
+        val controller = SpeechRecognitionController(context, logs, diagnostics, failing)
+
+        val error = runCatching {
+            controller.recognizeCommand(
+                preferOffline = true,
+                maxDurationMs = 5_000L,
+                languageTag = "en-US",
+                diagnosticSessionId = "failure-redaction-test"
+            )
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalStateException)
+        assertFalse(logs.logs.value.any { it.message.contains(secret, ignoreCase = true) })
+        assertEquals("Local speech recognition failed.", logs.logs.value.last().message)
+    }
+
     @Test fun unsupportedLanguageFailsClosedInsteadOfUsingSystemSpeech() = runTest {
         val context = ApplicationProvider.getApplicationContext<Application>()
         Shadows.shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)

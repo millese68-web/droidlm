@@ -311,18 +311,6 @@ open class VoskOfflineSpeechRecognizer(
 
         var joinTimeoutLogged = false
         var liveProcessingAbandonedLogged = false
-        val audioCaptureFile = debugLogStore?.createRetainedFile("audio", "pcm", "vosk")
-        val audioCaptureOutput = audioCaptureFile?.let { runCatching { it.outputStream() }.getOrNull() }
-        audioCaptureFile?.let {
-            diagnostics.record(
-                diagnosticSessionId,
-                "debug_audio_capture_started",
-                mapOf("file" to it.name, "format" to "pcm_s16le_mono", "sampleRate" to SAMPLE_RATE)
-            )
-        }
-        if (audioCaptureFile != null && audioCaptureOutput == null) {
-            diagnostics.record(diagnosticSessionId, "debug_audio_capture_open_failed", mapOf("file" to audioCaptureFile.name))
-        }
         stopRequested = false
         cancelRequested = false
         activeAudioRecord = recorder
@@ -545,7 +533,6 @@ open class VoskOfflineSpeechRecognizer(
                             )
                         }
                         synchronized(capturedPcmLock) { capturedPcm.write(chunkBytes, 0, chunkBytes.size) }
-                        runCatching { audioCaptureOutput?.write(chunkBytes) }
                         val offered = audioQueue.offer(AudioChunk(chunkBytes, now))
                         val queueDepth = audioQueue.size
                         recordQueueDepth(queueDepth)
@@ -879,26 +866,7 @@ open class VoskOfflineSpeechRecognizer(
         } finally {
             requestCaptureStop("cleanup")
             runCatching { joinCaptureThread(2_000) }
-            runCatching { audioCaptureOutput?.flush() }
-            runCatching { audioCaptureOutput?.close() }
             val finalStats = captureStatsSnapshot(captureStats, statsLock)
-            audioCaptureFile?.let { file ->
-                if (file.length() > 0L) {
-                    diagnostics.record(
-                        diagnosticSessionId,
-                        "debug_audio_capture_saved",
-                        mapOf(
-                            "file" to file.name,
-                            "bytes" to file.length(),
-                            "audioDurationMs" to pcmDurationMs(file.length()),
-                            "expectedCapturedBytes" to finalStats.capturedBytes,
-                            "fileLengthMatches" to (file.length() == finalStats.capturedBytes)
-                        )
-                    )
-                } else {
-                    file.delete()
-                }
-            }
             activeAudioRecord = null
             activeDiagnosticSessionId = null
             activeStartedAtMs = 0L
