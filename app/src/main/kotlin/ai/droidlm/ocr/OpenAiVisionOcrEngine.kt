@@ -24,7 +24,6 @@ class OpenAiVisionOcrEngine(
         val file = File.createTempFile("droidlm-screen-", ".png", context.cacheDir)
         val compressed = FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
         debugLogStore?.recordEvent("cloud_vision_screenshot_prepared", mapOf("fileName" to file.name, "bytes" to file.length(), "compressed" to compressed))
-        debugLogStore?.retainFile(file, "screenshots", file.name)
         return try {
             val baseUrl = baseUrlProvider()
             debugLogStore?.recordEvent("cloud_vision_request_started", mapOf("baseUrlConfigured" to baseUrl.isNotBlank(), "goalLength" to goalProvider().length))

@@ -31,7 +31,6 @@ class RelayCloudScreenshotAnalyzer(
                 "hasDeviceContext" to (deviceContext != null)
             )
         )
-        debugLogStore?.retainFile(file, "screenshots", file.name)
         return try {
             when (val result = relayClient.analyzeScreenshot(endpointProvider(), file, goal, deviceContext = deviceContext)) {
                 is RelayCallResult.Success -> result.value
