@@ -7,7 +7,9 @@ class FallbackOfflineSpeechRecognizer(
     private val fallback: OfflineSpeechRecognizer,
     private val diagnostics: SpeechDiagnosticsLogger
 ) : OfflineSpeechRecognizer {
-    override val providerLabel: String = primary.providerLabel
+    @Volatile private var lastUsed: OfflineSpeechRecognizer = primary
+    override val providerLabel: String
+        get() = lastUsed.providerLabel
 
     @Volatile private var active: OfflineSpeechRecognizer? = null
 
@@ -20,8 +22,13 @@ class FallbackOfflineSpeechRecognizer(
         } else {
             false
         }
-        if (primaryReady) return true
-        return fallback.supportsLanguage(languageTag) && fallback.preloadModel(languageTag, source)
+        if (primaryReady) {
+            lastUsed = primary
+            return true
+        }
+        val fallbackReady = fallback.supportsLanguage(languageTag) && fallback.preloadModel(languageTag, source)
+        if (fallbackReady) lastUsed = fallback
+        return fallbackReady
     }
 
     override suspend fun recognizeCommand(
@@ -39,7 +46,10 @@ class FallbackOfflineSpeechRecognizer(
                 primary.recognizeCommand(languageTag, maxDurationMs, diagnosticSessionId, callbacks)
             }
             active = null
-            primaryResult.onSuccess { return it }
+            primaryResult.onSuccess {
+                lastUsed = primary
+                return it
+            }
             val error = primaryResult.exceptionOrNull()
             val cancelled = error?.message?.contains("cancelled", ignoreCase = true) == true
             diagnostics.record(
@@ -58,7 +68,9 @@ class FallbackOfflineSpeechRecognizer(
         }
         active = fallback
         return try {
-            fallback.recognizeCommand(languageTag, maxDurationMs, diagnosticSessionId, callbacks)
+            fallback.recognizeCommand(languageTag, maxDurationMs, diagnosticSessionId, callbacks).also {
+                lastUsed = fallback
+            }
         } finally {
             active = null
         }

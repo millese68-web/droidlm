@@ -181,6 +181,7 @@ class SpeechRecognitionControllerTest {
         assertEquals("open my summary of docs", transcript)
         assertEquals(1, primary.recognitionCalls)
         assertEquals(1, fallback.recognitionCalls)
+        assertEquals(fallback.providerLabel, recognizer.providerLabel)
     }
 
 
