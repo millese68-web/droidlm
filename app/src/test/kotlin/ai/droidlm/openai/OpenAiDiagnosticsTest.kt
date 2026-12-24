@@ -15,7 +15,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [29])
 @RunWith(RobolectricTestRunner::class)
 class OpenAiDiagnosticsTest {
-    @Test fun failedPlanRetainsNetworkTraceMetadata() = runTest {
+    @Test fun failedPlanDoesNotRetainRawLlmTrace() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         clearDebugDirectories(context)
         val settingsRepository = SettingsRepository(context)
@@ -64,19 +64,10 @@ class OpenAiDiagnosticsTest {
             assertEquals("TIMEOUT", result.errorCode)
         }
 
-        val traceFile = File(context.cacheDir, "droidlm-debug-logs/llm")
+        val retainedLlmTraces = File(context.cacheDir, "droidlm-debug-logs/llm")
             .listFiles()
             .orEmpty()
-            .singleOrNull { it.name.contains("plan-preview") }
-        assertNotNull(traceFile)
-        val trace = JSONObject(traceFile!!.readText())
-        assertEquals("direct_openai", trace.getString("endpointMode"))
-        assertEquals(false, trace.getJSONObject("response").getBoolean("success"))
-        assertEquals(50, trace.getJSONObject("timeoutConfig").getInt("readTimeoutMs"))
-        assertTrue(trace.getJSONObject("requestMetadata").getInt("requestBytes") > 0)
-        assertTrue(trace.getJSONObject("requestMetadata").getInt("promptChars") > 0)
-        assertTrue(trace.getJSONObject("networkTrace").getJSONArray("events").length() > 0)
-        assertTrue(trace.has("connectivity"))
+        assertFalse("Raw LLM request/response traces must not be retained", retainedLlmTraces.isNotEmpty())
     }
 
     private fun clearDebugDirectories(context: Context) {
