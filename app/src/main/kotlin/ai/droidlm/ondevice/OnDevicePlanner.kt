@@ -92,6 +92,13 @@ class OnDevicePlanner(
         _status.value = initialStatus()
     }
 
+    fun reportDownloadFailure() {
+        _status.value = Status(
+            Status.Phase.ERROR,
+            "Download failed. Check network access and available storage, then retry."
+        )
+    }
+
     fun prepareIfPossible() {
         plannerScope.launch {
             runCatching { ensureReady() }
@@ -123,6 +130,7 @@ class OnDevicePlanner(
                 _status.value = unsupported
                 throw IOException(unsupported.message)
             }
+            _status.value = Status(Status.Phase.DOWNLOADING, "Starting local planning model download...", 0L, MODEL_BYTES, 0f)
             requireDownloadStorage()
             plannerRoot.mkdirs()
             val tempFile = File(plannerRoot, "$MODEL_FILE_NAME.download")
