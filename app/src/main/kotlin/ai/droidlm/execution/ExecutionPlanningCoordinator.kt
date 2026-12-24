@@ -60,7 +60,7 @@ internal class ExecutionPlanningCoordinator(
         plannerKeySetupRequest.value = null
         uiState.value = uiState.value.copy(lastTranscript = stripped, status = "Planning", lastResult = "")
         if (recordPrompt) {
-            logs.log(ActionLogType.TRANSCRIPTION_RESULT, stripped)
+            logs.log(ActionLogType.TRANSCRIPTION_RESULT, "Command received", "characters=${stripped.length}")
         }
         logs.log(ActionLogType.PLANNER_STARTED, "Planning started", "promptLength=${stripped.length}")
         val settingsStartedAt = System.currentTimeMillis()
@@ -190,7 +190,7 @@ internal class ExecutionPlanningCoordinator(
                         "openAiDurationMs" to openAiDurationMs
                     )
                 )
-                logs.log(ActionLogType.ERROR, "GPT planning failed: ${result.message}", result.errorCode)
+                logs.log(ActionLogType.ERROR, "Cloud planning failed", result.errorCode)
                 finish(ActionResult.fail(userFacingPlannerMessage(result), result.errorCode))
             }
             is RelayCallResult.Success -> {
@@ -224,7 +224,7 @@ internal class ExecutionPlanningCoordinator(
                         "requiresConfirmation" to plan.requiresConfirmation
                     )
                 )
-                logs.log(ActionLogType.PLANNER_RESULT, "GPT plan ready: ${plan.summary}", "model=${plan.model}; risk=${plan.riskLevel}; steps=${plan.steps.size}")
+                logs.log(ActionLogType.PLANNER_RESULT, "Cloud plan ready", "risk=${plan.riskLevel}; steps=${plan.steps.size}")
                 if (settings.autoAcceptSafePlans && plan.isSafe) {
                     logs.log(ActionLogType.CONFIRMATION_ACCEPTED, "Auto-accepted safe plan")
                     diagnostics.record(diagnosticSessionId, "safe_plan_auto_accepted", mapOf("stepCount" to plan.steps.size))
@@ -299,7 +299,7 @@ internal class ExecutionPlanningCoordinator(
                         "localPlannerDurationMs" to localDurationMs
                     )
                 )
-                logs.log(ActionLogType.ERROR, "On-device planning failed: ${result.message}", result.errorCode)
+                logs.log(ActionLogType.ERROR, "On-device planning failed", result.errorCode)
                 finish(ActionResult.fail(result.message, result.errorCode))
             }
             is RelayCallResult.Success -> {
@@ -328,7 +328,7 @@ internal class ExecutionPlanningCoordinator(
                         "requiresConfirmation" to plan.requiresConfirmation
                     )
                 )
-                logs.log(ActionLogType.PLANNER_RESULT, "On-device plan ready: ${plan.summary}", "model=${plan.model}; risk=${plan.riskLevel}; steps=${plan.steps.size}")
+                logs.log(ActionLogType.PLANNER_RESULT, "On-device plan ready", "risk=${plan.riskLevel}; steps=${plan.steps.size}")
                 if (autoAcceptSafePlans && plan.isSafe) {
                     logs.log(ActionLogType.CONFIRMATION_ACCEPTED, "Auto-accepted safe on-device plan")
                     executePlan(pending)
@@ -415,7 +415,7 @@ internal class ExecutionPlanningCoordinator(
             cancellationResult()?.let { return finish(it) }
             val state = runCatching { portalController.getState() }.getOrNull()
             val safety = safetyClassifier.classify(pending.transcript, step.action, state, settings.sensitiveAppScreenshotDenylist)
-            debugEvent(sessionId, "plan_step_ready", mapOf("index" to step.index, "action" to step.actionLabel, "requiresConfirmation" to step.requiresConfirmation))
+            debugEvent(sessionId, "plan_step_ready", mapOf("index" to step.index, "actionType" to step.action.javaClass.simpleName, "requiresConfirmation" to step.requiresConfirmation))
             recordSafetyDecision(sessionId, "plan_step_${step.index}", safety, settings.requireRiskConfirmation)
             val confidencePolicy = ActionConfidencePolicy.evaluate(
                 confidence = step.confidence,
@@ -437,7 +437,7 @@ internal class ExecutionPlanningCoordinator(
                 )
                 if (!confirmed) return finish(ActionResult.fail("Plan cancelled because confirmation was not accepted", "CONFIRMATION_REJECTED"))
             }
-            logs.log(ActionLogType.ACTION_STARTED, "Plan step ${step.index}: ${step.actionLabel}", step.reason)
+            logs.log(ActionLogType.ACTION_STARTED, "Plan step started", "step=${step.index}")
             last = executeAction(step.action, pending.transcript, false, sessionId)
             debugEvent(sessionId, "plan_step_result", mapOf("index" to step.index, "action" to step.actionLabel, "success" to last.success, "message" to last.message, "errorCode" to last.errorCode))
             if (!last.success) return finish(last)
@@ -450,7 +450,7 @@ internal class ExecutionPlanningCoordinator(
                 return runAgentLoop(pending.transcript, sessionId)
             }
         }
-        debugEvent(sessionId, "plan_execute_succeeded", mapOf("stepCount" to stepsToRun.size, "lastMessage" to last.message))
+        debugEvent(sessionId, "plan_execute_succeeded", mapOf("stepCount" to stepsToRun.size, "lastMessageLength" to last.message.length))
         return finish(ActionResult.ok("Plan executed: ${pending.plan.summary}"))
     }
 

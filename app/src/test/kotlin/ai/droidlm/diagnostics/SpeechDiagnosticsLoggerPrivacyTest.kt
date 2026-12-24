@@ -18,7 +18,12 @@ class SpeechDiagnosticsLoggerPrivacyTest {
                 ),
                 "items" to listOf(
                     mapOf("body" to "完整订单卡片文字", "count" to 3)
-                )
+                ),
+                "actionLabel" to "南阳到镇平，乘客两位",
+                "expectedResult" to "订单金额 28 元",
+                "lastMessage" to "完整页面识别结果",
+                "failureReason" to "原始错误内容",
+                "summary" to "乘客联系电话"
             )
         )
 
@@ -31,5 +36,10 @@ class SpeechDiagnosticsLoggerPrivacyTest {
         val item = (sanitized["items"] as List<*>).single() as Map<*, *>
         assertFalse(item.containsKey("body"))
         assertEquals(3, item["count"])
+        assertFalse(sanitized.containsKey("actionLabel"))
+        assertFalse(sanitized.containsKey("expectedResult"))
+        assertFalse(sanitized.containsKey("lastMessage"))
+        assertFalse(sanitized.containsKey("failureReason"))
+        assertFalse(sanitized.containsKey("summary"))
     }
 }
