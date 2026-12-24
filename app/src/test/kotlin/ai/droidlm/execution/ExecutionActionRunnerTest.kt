@@ -9,6 +9,7 @@ import ai.droidlm.intent.DroidLmAction
 import ai.droidlm.intent.ImeActionType
 import ai.droidlm.intent.MenuType
 import ai.droidlm.intent.ScrollDirection
+import ai.droidlm.intent.displayName
 import ai.droidlm.logs.ActionLogRepository
 import ai.droidlm.ocr.OcrEngine
 import ai.droidlm.ocr.OcrResult
@@ -113,6 +114,32 @@ class ExecutionActionRunnerTest {
         assertFalse(result.success)
         assertEquals("READ_ONLY_POLICY_BLOCKED", result.errorCode)
         assertTrue(portal.operations.isEmpty())
+    }
+
+    @Test fun mutatingActionsAreRejectedBeforeAnyControllerDispatch() = runTest {
+        val portal = FakePortal()
+        val runner = runner(portal)
+        val blockedActions = listOf(
+            DroidLmAction.Tap(10, 10, "tap"),
+            DroidLmAction.TapNode("node-1", "tap node"),
+            DroidLmAction.LongPress(10, 10, reason = "long press"),
+            DroidLmAction.TypeText("do not type", reason = "type"),
+            DroidLmAction.SetToggle(label = "accept", value = true, reason = "toggle"),
+            DroidLmAction.DialogAction(buttonText = "Confirm", reason = "confirm"),
+            DroidLmAction.PermissionDecision(allow = true, reason = "permission"),
+            DroidLmAction.OpenUrl("https://example.com", "open link"),
+            DroidLmAction.OpenDeepLink("app://unsafe", "open deep link"),
+            DroidLmAction.ShareToApp(appName = "Messages", reason = "share"),
+            DroidLmAction.PressImeAction(ImeActionType.SEND, reason = "send"),
+            DroidLmAction.InsertText("do not insert", reason = "insert")
+        )
+
+        blockedActions.forEach { action ->
+            val result = runner.execute(action, transcript = "read only test", finishState = false)
+            assertFalse("Expected ${action.displayName()} to be rejected", result.success)
+            assertEquals("READ_ONLY_POLICY_BLOCKED", result.errorCode)
+        }
+        assertTrue("No blocked action may reach the portal controller", portal.operations.isEmpty())
     }
 
     @Test fun searchAccessibilityContentReturnsSectionCandidate() = runTest {
@@ -223,13 +250,13 @@ class ExecutionActionRunnerTest {
             return ActionResult.ok("store")
         }
         override suspend fun openSettings() = ActionResult.ok()
-        override suspend fun tap(x: Int, y: Int) = ActionResult.ok()
+        override suspend fun tap(x: Int, y: Int): ActionResult { operations += "tap:$x:$y"; return ActionResult.ok() }
         override suspend fun tapNode(nodeId: String): ActionResult {
             operations += "tapNode:$nodeId"
             return ActionResult.ok()
         }
         override suspend fun focusNode(nodeId: String) = ActionResult.ok()
-        override suspend fun longPress(x: Int, y: Int, durationMs: Int) = ActionResult.ok()
+        override suspend fun longPress(x: Int, y: Int, durationMs: Int): ActionResult { operations += "longPress:$x:$y"; return ActionResult.ok() }
         override suspend fun tapText(text: String, role: String?, containerNodeId: String?): ActionResult {
             operations += "tapText:$text"
             return ActionResult.ok()
@@ -240,20 +267,20 @@ class ExecutionActionRunnerTest {
             return ActionResult.ok()
         }
         override suspend fun waitForUi(text: String?, packageName: String?, nodeId: String?, timeoutMs: Int) = ActionResult.ok()
-        override suspend fun pressImeAction(action: ImeActionType) = ActionResult.ok()
-        override suspend fun dialogAction(buttonText: String?, role: DialogButtonRole?) = ActionResult.ok()
+        override suspend fun pressImeAction(action: ImeActionType): ActionResult { operations += "ime:$action"; return ActionResult.ok() }
+        override suspend fun dialogAction(buttonText: String?, role: DialogButtonRole?): ActionResult { operations += "dialog:$buttonText:$role"; return ActionResult.ok() }
         override suspend fun openMenu(menu: MenuType) = ActionResult.ok()
         override suspend fun selectTab(label: String): ActionResult {
             operations += "selectTab:$label"
             return ActionResult.ok()
         }
-        override suspend fun setToggle(label: String?, nodeId: String?, value: Boolean) = ActionResult.ok()
+        override suspend fun setToggle(label: String?, nodeId: String?, value: Boolean): ActionResult { operations += "toggle:$label:$nodeId:$value"; return ActionResult.ok() }
         override suspend fun expandCollapse(label: String?, nodeId: String?, expanded: Boolean) = ActionResult.ok()
         override suspend fun setSlider(label: String?, nodeId: String?, value: Float?, percent: Int?) = ActionResult.ok()
         override suspend fun refresh(targetNodeId: String?) = ActionResult.ok()
         override suspend fun findTextOnScreen(text: String, tapOnMatch: Boolean) = ActionResult.ok()
         override suspend fun swipe(startX: Int, startY: Int, endX: Int, endY: Int, durationMs: Int) = ActionResult.ok()
-        override suspend fun typeText(text: String, clear: Boolean) = ActionResult.ok()
+        override suspend fun typeText(text: String, clear: Boolean): ActionResult { operations += "typeText"; return ActionResult.ok() }
         override suspend fun inputTextAtCurrentCursor(text: String) = ActionResult.ok()
         override suspend fun sendKeyCode(keyCode: Int) = ActionResult.ok()
         override suspend fun pressBack() = ActionResult.ok()
@@ -261,8 +288,8 @@ class ExecutionActionRunnerTest {
         override suspend fun openNotifications() = ActionResult.ok()
         override suspend fun openQuickSettings() = ActionResult.ok()
         override suspend fun openRecents() = ActionResult.ok()
-        override suspend fun openUrl(url: String) = ActionResult.ok()
-        override suspend fun openDeepLink(uri: String) = ActionResult.ok()
+        override suspend fun openUrl(url: String): ActionResult { operations += "openUrl:$url"; return ActionResult.ok() }
+        override suspend fun openDeepLink(uri: String): ActionResult { operations += "deepLink:$uri"; return ActionResult.ok() }
         override suspend fun takeScreenshot() = ScreenshotResult(false, message = "unused")
         override suspend fun findFocusedEditableNode() = target
         override suspend fun findEditableNodes() = listOf(target)
