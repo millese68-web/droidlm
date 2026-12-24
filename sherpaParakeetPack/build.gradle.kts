@@ -55,9 +55,7 @@ val unpackSherpaParakeetModel by tasks.registering(Sync::class) {
 
 assetPack {
     packName.set("sherpa_parakeet")
-    dynamicDelivery {
-        deliveryType.set("fast-follow")
-    }
+    // Omit dynamicDelivery: install-time delivery avoids background fast-follow downloads.
 }
 
 tasks.configureEach {

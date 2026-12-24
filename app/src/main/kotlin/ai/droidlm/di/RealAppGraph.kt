@@ -136,7 +136,7 @@ class RealAppGraph(
     override val commandRecorder = CommandRecorder(application, settingsRepository, actionLogRepository, debugLogStore)
     override val voskOfflineSpeechRecognizer = VoskOfflineSpeechRecognizer(application, actionLogRepository, speechDiagnosticsLogger, debugLogStore)
     private val sherpaParakeetSpeechRecognizer = SherpaOfflineSpeechRecognizer(application, actionLogRepository, speechDiagnosticsLogger)
-    // Parakeet is read from its fast-follow asset pack when delivered; Vosk is the bundled offline fallback.
+    // Parakeet is read from its install-time asset pack when delivered; Vosk is the bundled offline fallback.
     // No runtime model download or system speech service is used.
     private val sherpaOfflineSpeechRecognizer = sherpaParakeetSpeechRecognizer
     private val useVoskOfflineSpeech = forceVoskOfflineSpeech || Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q
