@@ -1,10 +1,36 @@
 package ai.droidlm.update
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class DebugBuildUpdaterTest {
+    @Test fun localOnlyUpdaterRejectsUpdateBeforeNetworkRequest() = runBlocking {
+        val client = OkHttpClient.Builder()
+            .addInterceptor { throw AssertionError("Local-only updater must not make a network request") }
+            .build()
+        val updater = DebugBuildUpdater(
+            context = ApplicationProvider.getApplicationContext<Context>(),
+            client = client
+        )
+
+        assertEquals(false, updater.isSupported)
+        val result = updater.prepareLatestInstall()
+        assertTrue(result is DebugBuildPreparationResult.Failure)
+        assertEquals(
+            "LOCAL_ONLY_UPDATER_DISABLED",
+            (result as DebugBuildPreparationResult.Failure).errorCode
+        )
+    }
+
     @Test fun parseDebugTagParsesVersionAndIteration() {
         val parsed = parseDebugTag("v0.1.27-debug.12")
         assertNotNull(parsed)
