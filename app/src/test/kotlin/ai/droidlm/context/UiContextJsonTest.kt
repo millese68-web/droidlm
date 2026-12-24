@@ -40,7 +40,8 @@ class UiContextJsonTest {
                     stateDescription = "Collapsed",
                     availableActions = listOf(
                         UiNodeAction("CLICK", androidActionId = 16, droidLmAction = "TAP_NODE"),
-                        UiNodeAction("FOCUS", androidActionId = 1, droidLmAction = "FOCUS_NODE")
+                        UiNodeAction("FOCUS", androidActionId = 1, droidLmAction = "FOCUS_NODE"),
+                        UiNodeAction("SCROLL_FORWARD", androidActionId = 4096, droidLmAction = "SCROLL", safe = true)
                     )
                 )
             )
@@ -53,10 +54,13 @@ class UiContextJsonTest {
         assertEquals("Search files", node.getString("hintText"))
         assertEquals("Collapsed", node.getString("stateDescription"))
         assertTrue(node.has("center"))
-        assertTrue(node.getJSONArray("actions").toString().contains("CLICK"))
-        assertEquals("TAP_NODE", node.getJSONArray("availableActions").getJSONObject(0).getString("droidLmAction"))
-        assertEquals("com.google.android.apps.docs:id/search_bar", node.getString("tapTargetNodeId"))
-        assertTrue(json.getJSONObject("actionMap").getJSONArray("com.google.android.apps.docs:id/search_bar").toString().contains("CLICK"))
+        assertFalse(node.getJSONArray("actions").toString().contains("CLICK"))
+        assertTrue(node.getJSONArray("actions").toString().contains("SCROLL_FORWARD"))
+        assertEquals("SCROLL", node.getJSONArray("availableActions").getJSONObject(0).getString("droidLmAction"))
+        assertFalse(node.has("tapTargetNodeId"))
+        val actionMap = json.getJSONObject("actionMap").getJSONArray("com.google.android.apps.docs:id/search_bar").toString()
+        assertTrue(actionMap.contains("SCROLL_FORWARD"))
+        assertFalse(actionMap.contains("CLICK"))
     }
 
     @Test fun serializesEffectiveParentActionsForStaticChildLabels() {
@@ -83,11 +87,12 @@ class UiContextJsonTest {
                     childIndex = 1,
                     effectiveActions = listOf(
                         UiNodeAction(
-                            name = "CLICK",
-                            androidActionId = 16,
-                            droidLmAction = "TAP_NODE",
+                            name = "SCROLL_BACKWARD",
+                            androidActionId = 8192,
+                            droidLmAction = "SCROLL",
+                            safe = true,
                             targetNodeId = "row-node",
-                            reason = "nearest actionable parent"
+                            reason = "nearest scrollable parent"
                         )
                     )
                 )
@@ -97,9 +102,9 @@ class UiContextJsonTest {
         val node = UiContextJson.portalStateToJson(state).getJSONArray("nodes").getJSONObject(0)
         val effective = node.getJSONArray("effectiveActions").getJSONObject(0)
         assertEquals("row-node", effective.getString("targetNodeId"))
-        assertEquals("row-node", node.getString("tapTargetNodeId"))
-        assertEquals("TAP_NODE", effective.getString("droidLmAction"))
-        assertEquals("nearest actionable parent", effective.getString("reason"))
+        assertFalse(node.has("tapTargetNodeId"))
+        assertEquals("SCROLL", effective.getString("droidLmAction"))
+        assertEquals("nearest scrollable parent", effective.getString("reason"))
     }
 
     @Test fun serializesCollectionRangeAndInputMetadata() {
@@ -170,6 +175,6 @@ class UiContextJsonTest {
         val node = UiContextJson.portalStateToJson(state).getJSONArray("nodes").getJSONObject(0)
         assertFalse(node.has("text"))
         assertTrue(node.getBoolean("password"))
-        assertEquals("SET_FULL_TEXT", node.getJSONArray("availableActions").getJSONObject(0).getString("droidLmAction"))
+        assertFalse(node.has("availableActions"))
     }
 }

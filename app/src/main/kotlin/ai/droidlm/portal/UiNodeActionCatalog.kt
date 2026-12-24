@@ -17,7 +17,7 @@ object UiNodeActionCatalog {
     fun labels(actions: List<UiNodeAction>): List<String> = actions.map { it.name }
 
     fun effectiveFromParent(parentNodeId: String, parentActions: List<UiNodeAction>): List<UiNodeAction> = parentActions
-        .filter { it.droidLmAction != null && it.name in EFFECTIVE_PARENT_ACTIONS }
+        .filter { it.safe && it.droidLmAction != null && it.name in EFFECTIVE_PARENT_ACTIONS }
         .map {
             it.copy(
                 targetNodeId = parentNodeId,
@@ -34,7 +34,7 @@ object UiNodeActionCatalog {
             droidLmAction = spec?.droidLmAction,
             requiresArgs = spec?.requiresArgs ?: false,
             argSchema = spec?.argSchema.orEmpty(),
-            safe = spec?.safe ?: true
+            safe = spec?.safe ?: false
         )
     }
 
@@ -44,7 +44,7 @@ object UiNodeActionCatalog {
         val droidLmAction: String? = null,
         val requiresArgs: Boolean = false,
         val argSchema: Map<String, String> = emptyMap(),
-        val safe: Boolean = true
+        val safe: Boolean = false
     )
 
     private val STANDARD_ACTIONS: List<ActionSpec> = buildList {
@@ -59,14 +59,14 @@ object UiNodeActionCatalog {
         add(ActionSpec("COPY", AccessibilityNodeInfo.ACTION_COPY))
         add(ActionSpec("CUT", AccessibilityNodeInfo.ACTION_CUT, safe = false))
         add(ActionSpec("PASTE", AccessibilityNodeInfo.ACTION_PASTE, safe = false))
-        add(ActionSpec("SCROLL_FORWARD", AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, droidLmAction = "SCROLL"))
-        add(ActionSpec("SCROLL_BACKWARD", AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, droidLmAction = "SCROLL"))
+        add(ActionSpec("SCROLL_FORWARD", AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, droidLmAction = "SCROLL", safe = true))
+        add(ActionSpec("SCROLL_BACKWARD", AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, droidLmAction = "SCROLL", safe = true))
         optionalAction("EXPAND", "ACTION_EXPAND", droidLmAction = "EXPAND_COLLAPSE")?.let(::add)
         optionalAction("COLLAPSE", "ACTION_COLLAPSE", droidLmAction = "EXPAND_COLLAPSE")?.let(::add)
         optionalAction("DISMISS", "ACTION_DISMISS", droidLmAction = "DIALOG_ACTION")?.let(::add)
         optionalAction("SHOW_ON_SCREEN", "ACTION_SHOW_ON_SCREEN")?.let(::add)
-        optionalAction("SCROLL_UP", "ACTION_SCROLL_UP", droidLmAction = "SCROLL")?.let(::add)
-        optionalAction("SCROLL_DOWN", "ACTION_SCROLL_DOWN", droidLmAction = "SCROLL")?.let(::add)
+        optionalAction("SCROLL_UP", "ACTION_SCROLL_UP", droidLmAction = "SCROLL", safe = true)?.let(::add)
+        optionalAction("SCROLL_DOWN", "ACTION_SCROLL_DOWN", droidLmAction = "SCROLL", safe = true)?.let(::add)
         optionalAction("SCROLL_LEFT", "ACTION_SCROLL_LEFT", droidLmAction = "SCROLL")?.let(::add)
         optionalAction("SCROLL_RIGHT", "ACTION_SCROLL_RIGHT", droidLmAction = "SCROLL")?.let(::add)
         optionalAction("SCROLL_TO_POSITION", "ACTION_SCROLL_TO_POSITION", requiresArgs = true, argSchema = mapOf("row" to "int", "column" to "int"))?.let(::add)
@@ -105,5 +105,5 @@ object UiNodeActionCatalog {
         AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
     )
 
-    private val EFFECTIVE_PARENT_ACTIONS = setOf("CLICK", "LONG_CLICK", "FOCUS", "SCROLL_FORWARD", "SCROLL_BACKWARD", "EXPAND", "COLLAPSE")
+    private val EFFECTIVE_PARENT_ACTIONS = setOf("SCROLL_FORWARD", "SCROLL_BACKWARD", "SCROLL_UP", "SCROLL_DOWN")
 }

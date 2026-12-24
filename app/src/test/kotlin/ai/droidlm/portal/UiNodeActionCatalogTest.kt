@@ -26,6 +26,7 @@ class UiNodeActionCatalogTest {
         assertEquals("Open", click.label)
         assertEquals("TAP_NODE", click.droidLmAction)
         assertFalse(click.requiresArgs)
+        assertFalse(click.safe)
 
         val setText = actions.first { it.name == "SET_TEXT" }
         assertEquals("SET_FULL_TEXT", setText.droidLmAction)
@@ -35,21 +36,24 @@ class UiNodeActionCatalogTest {
 
         val scrollForward = actions.first { it.name == "SCROLL_FORWARD" }
         assertEquals("SCROLL", scrollForward.droidLmAction)
+        assertTrue(scrollForward.safe)
 
         val longClick = actions.first { it.name == "LONG_CLICK" }
         assertEquals("LONG_PRESS_NODE", longClick.droidLmAction)
+        assertFalse(longClick.safe)
     }
 
     @Test fun createsEffectiveActionsTargetingParentNode() {
         val parentActions = listOf(
             UiNodeAction("CLICK", androidActionId = AccessibilityNodeInfo.ACTION_CLICK, droidLmAction = "TAP_NODE"),
+            UiNodeAction("SCROLL_FORWARD", androidActionId = AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, droidLmAction = "SCROLL", safe = true),
             UiNodeAction("SET_TEXT", androidActionId = AccessibilityNodeInfo.ACTION_SET_TEXT, droidLmAction = "SET_FULL_TEXT")
         )
 
         val effectiveActions = UiNodeActionCatalog.effectiveFromParent("parent-row", parentActions)
 
         assertEquals(1, effectiveActions.size)
-        assertEquals("CLICK", effectiveActions.first().name)
+        assertEquals("SCROLL_FORWARD", effectiveActions.first().name)
         assertEquals("parent-row", effectiveActions.first().targetNodeId)
         assertEquals("nearest actionable parent", effectiveActions.first().reason)
     }

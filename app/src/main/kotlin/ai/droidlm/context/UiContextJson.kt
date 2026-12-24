@@ -25,6 +25,11 @@ object UiContextJson {
 
     private fun UiNode.toJson(): JSONObject {
         val safeText = if (password) null else text
+        val safeAvailableActions = availableActions.filter { it.safe }
+        val safeEffectiveActions = effectiveActions.filter { it.safe }
+        val exposedActions = (safeAvailableActions + safeEffectiveActions).map { action ->
+            action.targetNodeId?.let { "${action.name}@$it" } ?: action.name
+        }.distinct()
         val json = JSONObject()
             .put("id", nodeId)
             .put("viewId", viewIdResourceName)
@@ -45,7 +50,7 @@ object UiContextJson {
                     .put("y", (bounds.top + bounds.bottom) / 2)
             })
             .put("role", role())
-            .put("actions", JSONArray(actions))
+            .put("actions", JSONArray(exposedActions))
             .put("clickable", clickable)
             .put("editable", editable)
             .put("focused", focused)
@@ -81,8 +86,8 @@ object UiContextJson {
         collectionInfo?.let { json.put("collectionInfo", it.toJson()) }
         collectionItemInfo?.let { json.put("collectionItemInfo", it.toJson()) }
         rangeInfo?.let { json.put("rangeInfo", it.toJson()) }
-        if (availableActions.isNotEmpty()) json.put("availableActions", JSONArray(availableActions.map { it.toJson() }))
-        if (effectiveActions.isNotEmpty()) json.put("effectiveActions", JSONArray(effectiveActions.map { it.toJson() }))
+        if (safeAvailableActions.isNotEmpty()) json.put("availableActions", JSONArray(safeAvailableActions.map { it.toJson() }))
+        if (safeEffectiveActions.isNotEmpty()) json.put("effectiveActions", JSONArray(safeEffectiveActions.map { it.toJson() }))
         return json
     }
 
@@ -90,7 +95,7 @@ object UiContextJson {
         val json = JSONObject()
         nodes.forEach { node ->
             val id = node.nodeId ?: return@forEach
-            val actions = (node.availableActions + node.effectiveActions).map { action ->
+            val actions = (node.availableActions + node.effectiveActions).filter { it.safe }.map { action ->
                 action.targetNodeId?.let { "${action.name}@$it" } ?: action.name
             }.distinct()
             if (actions.isNotEmpty()) json.put(id, JSONArray(actions))
@@ -115,8 +120,8 @@ object UiContextJson {
     }
 
     private fun UiNode.actionTargetNodeId(droidLmAction: String): String? {
-        if (availableActions.any { it.droidLmAction == droidLmAction }) return nodeId
-        return effectiveActions.firstOrNull { it.droidLmAction == droidLmAction }?.targetNodeId
+        if (availableActions.any { it.safe && it.droidLmAction == droidLmAction }) return nodeId
+        return effectiveActions.firstOrNull { it.safe && it.droidLmAction == droidLmAction }?.targetNodeId
     }
 
     private fun UiCollectionInfo.toJson(): JSONObject = JSONObject()
@@ -145,8 +150,8 @@ object UiContextJson {
             .lowercase()
         return listOf(
             100 to focused,
-            90 to availableActions.isNotEmpty(),
-            85 to effectiveActions.isNotEmpty(),
+            90 to availableActions.any { it.safe },
+            85 to effectiveActions.any { it.safe },
             80 to editable,
             70 to label.contains("search"),
             60 to (collectionInfo != null || collectionItemInfo != null),

@@ -92,7 +92,7 @@ data class UiNodeAction(
     val droidLmAction: String? = null,
     val requiresArgs: Boolean = false,
     val argSchema: Map<String, String> = emptyMap(),
-    val safe: Boolean = true,
+    val safe: Boolean = false,
     val targetNodeId: String? = null,
     val reason: String? = null
 )
