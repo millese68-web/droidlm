@@ -58,7 +58,7 @@ class ExecutionActionRunnerTest {
         val portal = FakePortal(openAppResult = ActionResult.fail("Missing", "APP_NOT_INSTALLED"))
         val requests = mutableListOf<DroidLmAction>()
         val prompts = mutableListOf<String?>()
-        val runner = runner(portal, confirm = { _, action, _, _, promptOverride ->
+        val runner = runner(portal, allowedPackages = "com.example.orders", confirm = { _, action, _, _, promptOverride ->
             requests += action
             prompts += promptOverride
             true
@@ -160,13 +160,15 @@ class ExecutionActionRunnerTest {
         assertTrue(logs.logs.value.any { it.message == "Accessibility content search completed" })
     }
 
-    private fun runner(
+    private suspend fun runner(
         portal: FakePortal,
+        allowedPackages: String = "",
         confirm: suspend (String, DroidLmAction, String, String?, String?) -> Boolean = { _, _, _, _, _ -> false },
         logs: ActionLogRepository = ActionLogRepository()
     ): ExecutionActionRunner {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val settingsRepository = SettingsRepository(context)
+        if (allowedPackages.isNotBlank()) settingsRepository.updatePackageAllowlist(allowedPackages)
         val diagnostics = SpeechDiagnosticsLogger(context, settingsRepository, logs)
         val textEditingController = TextEditingController(
             portal,
