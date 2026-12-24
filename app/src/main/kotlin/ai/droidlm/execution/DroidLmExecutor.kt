@@ -241,7 +241,7 @@ class DroidLmExecutor(
         }
         _uiState.value = _uiState.value.copy(lastTranscript = stripped, status = "Parsing command")
         promptHistoryRepository.record(stripped, if (correction == null) "manual_command" else "manual_command_corrected")
-        logs.log(ActionLogType.TRANSCRIPTION_RESULT, stripped)
+        logs.log(ActionLogType.TRANSCRIPTION_RESULT, "Command received", "characters=${stripped.length}")
         val parsedAction = parser.parse(stripped, packages)
         val action = artifactOpenTargetOverride(stripped, initialState, parsedAction, diagnosticSessionId) ?: parsedAction
         debugEvent(diagnosticSessionId, "manual_parse_result", mapOf("action" to action.displayName(), "originalAction" to parsedAction.displayName(), "packageCount" to packages.size))
@@ -441,7 +441,7 @@ class DroidLmExecutor(
             prompt = promptOverride ?: if (action is DroidLmAction.AskConfirmation) action.confirmationPrompt else ""
         )
         _pendingConfirmation.value = pending
-        logs.log(ActionLogType.CONFIRMATION_REQUIRED, reason)
+        logs.log(ActionLogType.CONFIRMATION_REQUIRED, "Confirmation required")
         debugEvent(
             diagnosticSessionId,
             "confirmation_requested",

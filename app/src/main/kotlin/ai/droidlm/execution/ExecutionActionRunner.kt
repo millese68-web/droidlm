@@ -82,9 +82,21 @@ internal class ExecutionActionRunner(
                 if (result.success) "Visible text search completed" else "Visible text search failed"
             action is DroidLmAction.VerifyTextChange ->
                 if (result.success) "Text verification completed" else "Text verification failed"
-            action is DroidLmAction.Scroll && !action.untilText.isNullOrBlank() ->
-                if (result.success) "Vertical scroll condition completed" else "Vertical scroll condition failed"
-            else -> result.message
+            action is DroidLmAction.Scroll ->
+                if (result.success) "Vertical scroll completed" else "Vertical scroll failed"
+            action is DroidLmAction.NoOp -> "No action taken"
+            action is DroidLmAction.NeedLlmPlanning ->
+                if (result.success) "Planning completed" else "Planning failed"
+            action is DroidLmAction.OpenApp ->
+                if (result.success) "App launch completed" else "App launch failed"
+            action is DroidLmAction.WaitForUi ->
+                if (result.success) "Wait condition completed" else "Wait condition failed"
+            action == DroidLmAction.PressHome -> "Home navigation completed"
+            action == DroidLmAction.PressBack -> "Back navigation completed"
+            action == DroidLmAction.TakeScreenshot ->
+                if (result.success) "Screenshot captured" else "Screenshot capture failed"
+            action == DroidLmAction.Done -> "Task completed"
+            else -> if (result.success) "Action completed" else "Action failed"
         }
         val traceResult = if (logMessage != result.message) result.copy(message = logMessage) else result
         debugEvent(
