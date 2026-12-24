@@ -255,10 +255,9 @@ class DroidLmViewModel(
                 deps.actionLogRepository.log(ActionLogType.ERROR, "OCR test failed: ${screenshot.message}", screenshot.errorCode)
                 return@launch
             }
-            deps.debugLogStore.retainScreenshot(screenshot.bitmap, "ocr-test")
             runCatching { deps.ocrEngine.recognize(screenshot.bitmap) }
                 .onSuccess { deps.actionLogRepository.log(ActionLogType.OCR_RESULT, "OCR test detected ${it.lines.size} lines") }
-                .onFailure { deps.actionLogRepository.log(ActionLogType.ERROR, "OCR test failed: ${it.message}") }
+                .onFailure { deps.actionLogRepository.log(ActionLogType.ERROR, "On-device OCR test failed.") }
         }
     }
 
