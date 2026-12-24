@@ -61,7 +61,7 @@ private val SENSITIVE_DIAGNOSTIC_FIELDS = setOf(
     "errormessage", "failuremessage", "causemessage", "description", "issuedescription",
     "reason", "text", "content", "fulltext", "ocrtext", "screentext", "nodetext",
     "query", "goal", "task", "label", "target", "value", "result", "url", "uri", "endpoint",
-    "action", "originalaction", "requestedappname", "appname", "actionlabel", "expectedresult", "stepreason", "lastmessage", "failurereason", "summary"
+    "action", "originalaction", "requestedappname", "appname", "actionlabel", "expectedresult", "stepreason", "lastmessage", "failurereason", "lastwritefailure", "lastwritefailureclass", "summary"
 )
 
 class SpeechDiagnosticsLogger(
@@ -162,7 +162,7 @@ class SpeechDiagnosticsLogger(
         "logLineEstimate" to runCatching { if (logFile.exists()) logFile.useLines { lines -> lines.count() } else 0 }.getOrDefault(-1),
         "disabledDropCount" to disabledDropCount.get(),
         "writeFailureCount" to writeFailureCount.get(),
-        "lastWriteFailure" to lastWriteFailure,
+        "lastWriteFailureClass" to lastWriteFailure,
         "trimCount" to trimCount.get(),
         "trimmedLineCount" to trimmedLineCount.get(),
         "lastTrimAtMs" to lastTrimAtMs,
@@ -224,7 +224,7 @@ class SpeechDiagnosticsLogger(
             runCatching { appendLine(line) }
                 .onFailure { error ->
                     writeFailureCount.incrementAndGet()
-                    lastWriteFailure = "${error::class.java.name}: ${error.message}"
+                    lastWriteFailure = error::class.java.name
                     Log.w(LOG_TAG, "Failed to write diagnostics line", error)
                 }
         }
