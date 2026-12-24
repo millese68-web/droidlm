@@ -132,7 +132,7 @@ class SpeechRecognitionControllerTest {
 
         assertTrue(error is IllegalStateException)
         assertFalse(logs.logs.value.any { it.message.contains(secret, ignoreCase = true) })
-        assertEquals("Local speech recognition failed.", logs.logs.value.last().message)
+        assertEquals("Local speech recognition failed.", logs.logs.value.first().message)
     }
 
     @Test fun unsupportedLanguageFailsClosedInsteadOfUsingSystemSpeech() = runTest {
