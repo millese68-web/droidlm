@@ -27,6 +27,42 @@ import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
+/**
+ * Removes fields that can carry user-provided, spoken, or observed UI content
+ * before diagnostics are written or exported. This is deliberately recursive.
+ */
+internal fun sanitizeDiagnosticFieldsForLog(fields: Map<String, Any?>): Map<String, Any?> =
+    sanitizeDiagnosticMapForLog(fields)
+
+private fun sanitizeDiagnosticMapForLog(fields: Map<*, *>): Map<String, Any?> = buildMap {
+    fields.forEach { (rawKey, value) ->
+        val key = rawKey?.toString() ?: return@forEach
+        if (key.lowercase() !in SENSITIVE_DIAGNOSTIC_FIELDS) {
+            put(key, sanitizeDiagnosticValueForLog(value))
+        }
+    }
+}
+
+private fun sanitizeDiagnosticValueForLog(value: Any?): Any? = when (value) {
+    is Map<*, *> -> sanitizeDiagnosticMapForLog(value)
+    is Iterable<*> -> value.map(::sanitizeDiagnosticValueForLog)
+    is Array<*> -> value.map(::sanitizeDiagnosticValueForLog)
+    else -> value
+}
+
+private val SENSITIVE_DIAGNOSTIC_FIELDS = setOf(
+    "transcript", "partialtranscript", "finaltranscript", "alternatives", "utterance",
+    "spoken_text", "spoken_text_preview", "recognizedtext", "recognized_text",
+    "rawtext", "raw_text", "prompt", "prompttext", "promptpreview", "targettext",
+    "replacementtext", "originaltranscript", "correctedtranscript", "sourcetranscript",
+    "textpreview", "contentdescriptionpreview", "hintpreview",
+    // Generic containers are unsafe because callers may place arbitrary screen or order text in them.
+    "message", "detail", "body", "rawbody", "response", "responsebody", "error",
+    "errormessage", "failuremessage", "causemessage", "description", "issuedescription",
+    "reason", "text", "content", "fulltext", "ocrtext", "screentext", "nodetext",
+    "query", "goal", "task", "label", "target", "value", "result", "url", "uri", "endpoint"
+)
+
 class SpeechDiagnosticsLogger(
     private val context: Context,
     private val settingsRepository: SettingsRepository,
@@ -99,23 +135,7 @@ class SpeechDiagnosticsLogger(
     }
 
     private fun sanitizeDiagnosticFields(fields: Map<String, Any?>): Map<String, Any?> =
-        sanitizeDiagnosticMap(fields)
-
-    private fun sanitizeDiagnosticMap(fields: Map<*, *>): Map<String, Any?> = buildMap {
-        fields.forEach { (rawKey, value) ->
-            val key = rawKey?.toString() ?: return@forEach
-            if (key.lowercase() !in SENSITIVE_DIAGNOSTIC_FIELDS) {
-                put(key, sanitizeDiagnosticValue(value))
-            }
-        }
-    }
-
-    private fun sanitizeDiagnosticValue(value: Any?): Any? = when (value) {
-        is Map<*, *> -> sanitizeDiagnosticMap(value)
-        is Iterable<*> -> value.map(::sanitizeDiagnosticValue)
-        is Array<*> -> value.map(::sanitizeDiagnosticValue)
-        else -> value
-    }
+        sanitizeDiagnosticFieldsForLog(fields)
 
     fun isEnabledNow(): Boolean = enabled
 
@@ -341,30 +361,6 @@ class SpeechDiagnosticsLogger(
     }
 
     private companion object {
-        val SENSITIVE_DIAGNOSTIC_FIELDS = setOf(
-            "transcript",
-            "partialtranscript",
-            "finaltranscript",
-            "alternatives",
-            "utterance",
-            "spoken_text",
-            "spoken_text_preview",
-            "recognizedtext",
-            "recognized_text",
-            "rawtext",
-            "raw_text",
-            "prompt",
-            "prompttext",
-            "promptpreview",
-            "targettext",
-            "replacementtext",
-            "originaltranscript",
-            "correctedtranscript",
-            "sourcetranscript",
-            "textpreview",
-            "contentdescriptionpreview",
-            "hintpreview"
-        )
         const val LOG_TAG = "DroidLMSpeechDiag"
         const val MAX_LOG_BYTES = 1_000_000L
         const val MAX_LOG_LINES = 2_000
