@@ -422,7 +422,7 @@ internal class ExecutionActionRunner(
                             "totalDurationMs" to (System.currentTimeMillis() - startedAt)
                         )
                     )
-                    ActionResult.fail("Cloud screenshot analysis failed: ${it.message}", "CLOUD_SCREENSHOT_ANALYSIS_FAILED")
+                    ActionResult.fail("Cloud screenshot analysis failed.", "CLOUD_SCREENSHOT_ANALYSIS_FAILED")
                 }
             )
     }
@@ -464,7 +464,7 @@ internal class ExecutionActionRunner(
                 },
                 onFailure = {
                     debugEvent(diagnosticSessionId, "ocr_failed", mapOf("message" to it.message, "errorClass" to it::class.java.name, "recognizeDurationMs" to (System.currentTimeMillis() - recognizeStartedAt), "totalDurationMs" to (System.currentTimeMillis() - startedAt)))
-                    ActionResult.fail("OCR failed: ${it.message}", "OCR_FAILED")
+                    ActionResult.fail("On-device OCR failed.", "OCR_FAILED")
                 }
             )
     }
