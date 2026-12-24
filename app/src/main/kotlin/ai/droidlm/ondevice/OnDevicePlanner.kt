@@ -106,7 +106,13 @@ class OnDevicePlanner(
                 .onFailure { error ->
                     val current = status.value
                     if (current.phase != Status.Phase.NOT_DOWNLOADED && current.phase != Status.Phase.UNSUPPORTED) {
-                        _status.value = Status(Status.Phase.ERROR, "Could not prepare the local planner")
+                        val detail = error.message?.take(180)?.takeIf { it.isNotBlank() }
+                        _status.value = Status(
+                            Status.Phase.ERROR,
+                            if (detail == null) "Could not prepare the local planner (${error::class.java.simpleName})"
+                            else "Local model preparation failed: $detail"
+                        )
+                        logs.log(ActionLogType.ERROR, "Local model preparation failed (${error::class.java.simpleName})")
                     }
                 }
         }
