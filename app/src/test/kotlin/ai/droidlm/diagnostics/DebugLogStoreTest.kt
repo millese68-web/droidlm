@@ -103,6 +103,35 @@ class DebugLogStoreTest {
         }
     }
 
+
+    @Test fun expiredCaptureFilesArePrunedBeforeBundleCreation() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        File(context.cacheDir, "droidlm-debug-logs").deleteRecursively()
+        File(context.cacheDir, "droidlm-debug-exports").deleteRecursively()
+        File(context.cacheDir, "droidlm-diagnostics").deleteRecursively()
+
+        val settingsRepository = SettingsRepository(context)
+        val actionLogs = ActionLogRepository()
+        val diagnosticsLogger = SpeechDiagnosticsLogger(context, settingsRepository, actionLogs)
+        val debugLogStore = DebugLogStore(context, settingsRepository, actionLogs, diagnosticsLogger)
+        settingsRepository.updateDebugLoggingEnabled(true)
+        diagnosticsLogger.setEnabled(true)
+
+        val expired = debugLogStore.retainText("screenshots", "expired", "old screen pixels")
+        val fresh = debugLogStore.retainText("state", "fresh", "safe metadata")
+        assertNotNull(expired)
+        assertNotNull(fresh)
+        expired!!.setLastModified(System.currentTimeMillis() - 8L * 24 * 60 * 60 * 1_000)
+
+        val bundle = debugLogStore.createBundle()
+        assertNotNull(bundle)
+        assertFalse(expired.exists())
+        ZipFile(bundle!!).use { zip ->
+            assertFalse(zip.entries().asSequence().any { it.name.contains("expired") })
+            assertTrue(zip.entries().asSequence().any { it.name.contains("fresh") })
+        }
+    }
+
     private fun ZipFile.readEntry(name: String): String {
         val entry = getEntry(name) ?: throw AssertionError("Missing zip entry $name")
         return getInputStream(entry).bufferedReader(Charsets.UTF_8).use { it.readText() }

@@ -37,6 +37,7 @@ class DebugLogStore(
 
     suspend fun retainFile(source: File, category: String, suggestedName: String = source.name): File? = withContext(Dispatchers.IO) {
         if (!isEnabled()) return@withContext null
+        pruneCaptureFiles()
         if (!source.isFile || source.length() <= 0L) {
             recordEvent(
                 "file_retention_skipped",
@@ -68,6 +69,7 @@ class DebugLogStore(
 
     suspend fun retainScreenshot(bitmap: Bitmap, source: String): File? = withContext(Dispatchers.IO) {
         if (!isEnabled()) return@withContext null
+        pruneCaptureFiles()
         val file = uniqueFile("screenshots", "droidlm-screenshot-${utcTimestampForFile(System.currentTimeMillis())}-${safeName(source)}.png")
         recordEvent("screenshot_retention_started", mapOf("source" to source, "width" to bitmap.width, "height" to bitmap.height, "targetName" to file.name))
         runCatching {
@@ -91,6 +93,7 @@ class DebugLogStore(
 
     suspend fun retainText(category: String, source: String, text: String, extension: String = "txt"): File? = withContext(Dispatchers.IO) {
         if (!isEnabled()) return@withContext null
+        pruneCaptureFiles()
         val suffix = extension.trim().trimStart('.').ifBlank { "txt" }
         val file = uniqueFile(category, "droidlm-${safeName(category)}-${utcTimestampForFile(System.currentTimeMillis())}-${safeName(source)}.$suffix")
         runCatching {
@@ -113,6 +116,7 @@ class DebugLogStore(
 
     suspend fun createRetainedFile(category: String, extension: String, source: String): File? = withContext(Dispatchers.IO) {
         if (!isEnabled()) return@withContext null
+        pruneCaptureFiles()
         val suffix = extension.trim().trimStart('.').ifBlank { "bin" }
         uniqueFile(category, "droidlm-${safeName(category)}-${utcTimestampForFile(System.currentTimeMillis())}-${safeName(source)}.$suffix").also {
             recordEvent("retained_file_created", mapOf("category" to category, "source" to source, "extension" to suffix, "targetName" to it.name))
@@ -120,6 +124,8 @@ class DebugLogStore(
     }
 
     suspend fun createBundle(issueDescription: String? = null): File? = withContext(Dispatchers.IO) {
+        pruneCaptureFiles()
+        pruneExportFiles()
         val issueDescriptionText = issueDescription?.let(::issueDescriptionText)
         val issueDescriptionBytes = issueDescriptionText?.toByteArray(Charsets.UTF_8)?.size?.toLong() ?: 0L
         recordEvent(
@@ -181,6 +187,7 @@ class DebugLogStore(
             null
         } else {
             recordEvent("bundle_created", mapOf("zipName" to zipFile.name, "zipBytes" to zipFile.length(), "entryCount" to entries, "includesDiagnosticsHealth" to true, "includesTimelineIndex" to true))
+            pruneExportFiles()
             zipFile
         }
     }
@@ -192,6 +199,41 @@ class DebugLogStore(
         captureDirectory.deleteRecursively()
         exportDirectory.deleteRecursively()
         actionLogs.log(ActionLogType.ACTION_RESULT, "Debug log files cleared")
+    }
+
+
+    /**
+     * Debug captures can contain raw microphone audio, screenshots and screen text.
+     * Keep this cache bounded even when troubleshooting remains enabled for long periods.
+     */
+    private fun pruneCaptureFiles(nowMs: Long = System.currentTimeMillis()) {
+        pruneDirectory(captureDirectory, MAX_CAPTURE_AGE_MS, MAX_CAPTURE_BYTES, MAX_CAPTURE_FILES, nowMs)
+    }
+
+    private fun pruneExportFiles(nowMs: Long = System.currentTimeMillis()) {
+        pruneDirectory(exportDirectory, MAX_EXPORT_AGE_MS, MAX_EXPORT_BYTES, MAX_EXPORT_FILES, nowMs)
+    }
+
+    private fun pruneDirectory(
+        directory: File,
+        maxAgeMs: Long,
+        maxBytes: Long,
+        maxFiles: Int,
+        nowMs: Long
+    ) {
+        if (!directory.isDirectory) return
+        val files = directory.walkTopDown().filter { it.isFile }.toList()
+        files.filter { nowMs - it.lastModified() > maxAgeMs }.forEach { it.delete() }
+        val remaining = files.filter { it.exists() }.sortedBy { it.lastModified() }.toMutableList()
+        var totalBytes = remaining.sumOf { it.length() }
+        while (remaining.size > maxFiles || totalBytes > maxBytes) {
+            val oldest = remaining.removeFirstOrNull() ?: break
+            totalBytes -= oldest.length()
+            oldest.delete()
+        }
+        directory.walkBottomUp()
+            .filter { it.isDirectory && it != directory }
+            .forEach { child -> if (child.list()?.isEmpty() == true) child.delete() }
     }
 
     private fun uniqueFile(category: String, suggestedName: String): File {
@@ -396,5 +438,11 @@ class DebugLogStore(
     private companion object {
         const val ISSUE_DESCRIPTION_ENTRY = "issue-description.txt"
         const val MAX_ISSUE_DESCRIPTION_CHARS = 4_000
+        const val MAX_CAPTURE_AGE_MS = 7L * 24 * 60 * 60 * 1_000
+        const val MAX_CAPTURE_BYTES = 50L * 1024 * 1024
+        const val MAX_CAPTURE_FILES = 200
+        const val MAX_EXPORT_AGE_MS = 7L * 24 * 60 * 60 * 1_000
+        const val MAX_EXPORT_BYTES = 50L * 1024 * 1024
+        const val MAX_EXPORT_FILES = 3
     }
 }
