@@ -105,7 +105,7 @@ internal class ExecutionInstallMonitorRunner(
                     return finish(ActionResult.fail("${target.label} is installed but disabled", "APP_DISABLED_AFTER_INSTALL"))
                 }
                 if (installed.launchable != false) {
-                    return onPackageLaunchable(target, openAfterInstall, diagnosticSessionId, monitorStartedAt)
+                    return onPackageLaunchable(target, openAfterInstall, transcript, diagnosticSessionId, monitorStartedAt)
                 }
             }
             delayProvider(pollIntervalMs)
@@ -122,6 +122,7 @@ internal class ExecutionInstallMonitorRunner(
     private suspend fun onPackageLaunchable(
         target: InstallMonitorTarget,
         openAfterInstall: Boolean,
+        transcript: String,
         diagnosticSessionId: String?,
         monitorStartedAt: Long
     ): ActionResult {
