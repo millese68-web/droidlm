@@ -103,8 +103,8 @@ class SpeechRecognitionControllerTest {
         fakeVosk.completeTranscript("read visible orders")
 
         assertEquals("read visible orders", recognition.await())
-        assertEquals(1, fakeVosk.stopCalls.let { 1 })
-        assertEquals("Sherpa offline English speech", controller.state.value.providerLabel)
+        assertEquals(1, fakeVosk.recognitionCalls)
+        assertEquals(fakeVosk.providerLabel, controller.state.value.providerLabel)
     }
 
     @Test fun unsupportedLanguageFailsClosedInsteadOfUsingSystemSpeech() = runTest {
@@ -190,6 +190,8 @@ class SpeechRecognitionControllerTest {
         val ready = CompletableDeferred<Unit>()
         private val transcript = CompletableDeferred<String>()
         private lateinit var callbacks: Callbacks
+        var recognitionCalls = 0
+            private set
         var stopCalls = 0
             private set
         var cancelCalls = 0
@@ -211,6 +213,7 @@ class SpeechRecognitionControllerTest {
             diagnosticSessionId: String?,
             callbacks: Callbacks
         ): String {
+            recognitionCalls += 1
             this.callbacks = callbacks
             callbacks.onStarting()
             callbacks.onReady()

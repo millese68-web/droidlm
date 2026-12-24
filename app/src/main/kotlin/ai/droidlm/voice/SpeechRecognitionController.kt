@@ -153,9 +153,9 @@ class SpeechRecognitionController(
         localOnlyReason: String
     ): String {
         if (!canUseVoskFallback(languageTag)) {
-            throw IllegalStateException("Built-in offline speech currently supports English only.")
+            throw IllegalStateException("The bundled local speech model does not support this language.")
         }
-        logs.log(ActionLogType.TRANSCRIPTION_REQUEST, "Using built-in offline English speech")
+        logs.log(ActionLogType.TRANSCRIPTION_REQUEST, "Using bundled local speech recognition")
         diagnostics.record(
             sessionId,
             "offline_recognition_started",
@@ -216,22 +216,22 @@ class SpeechRecognitionController(
                     missingLanguageMessage = null,
                     speechSetupChecked = true,
                     speechSetupAvailable = true,
-                    speechSetupMessage = "Using built-in offline English speech.",
+                    speechSetupMessage = "Using bundled local speech recognition.",
                     providerLabel = offlineRecognizer.providerLabel
                 )
                 logs.log(ActionLogType.TRANSCRIPTION_RESULT, transcript)
-                diagnostics.endSession(sessionId, "vosk_results", transcriptFields(transcript, 1))
+                diagnostics.endSession(sessionId, "offline_results", transcriptFields(transcript, 1))
                 transcript
             }.getOrElse { error ->
                 val cancelled = error.message?.contains("cancelled", ignoreCase = true) == true
                 val message = if (cancelled) {
-                    "Built-in offline speech cancelled."
+                    "Local speech recognition cancelled."
                 } else {
-                    "Built-in offline speech failed: ${error.message ?: error::class.java.simpleName}"
+                    "Local speech recognition failed: ${error.message ?: error::class.java.simpleName}"
                 }
                 diagnostics.record(
                     sessionId,
-                    if (cancelled) "vosk_fallback_cancelled" else "offline_recognition_failed",
+                    if (cancelled) "offline_recognition_cancelled" else "offline_recognition_failed",
                     mapOf("message" to message, "errorClass" to error::class.java.name)
                 )
                 _state.value = _state.value.copy(
@@ -241,7 +241,7 @@ class SpeechRecognitionController(
                     errorMessage = if (cancelled) null else message,
                     providerLabel = offlineRecognizer.providerLabel
                 )
-                logs.log(if (cancelled) ActionLogType.CANCELLED else ActionLogType.ERROR, message, if (cancelled) "VOSK_FALLBACK_CANCELLED" else "VOSK_FALLBACK_FAILED")
+                logs.log(if (cancelled) ActionLogType.CANCELLED else ActionLogType.ERROR, message, if (cancelled) "OFFLINE_RECOGNITION_CANCELLED" else "OFFLINE_RECOGNITION_FAILED")
                 throw IllegalStateException(message, error)
             }
         } finally {

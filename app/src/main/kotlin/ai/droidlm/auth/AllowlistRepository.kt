@@ -1,6 +1,5 @@
 package ai.droidlm.auth
 
-import ai.droidlm.BuildConfig
 import ai.droidlm.logs.ActionLogRepository
 import ai.droidlm.logs.ActionLogType
 import ai.droidlm.relay.AllowlistCheckResponse
@@ -32,7 +31,7 @@ class AllowlistRepository(
     private val authRepository: AuthRepository,
     private val relayClient: RelayClient,
     private val logs: ActionLogRepository,
-    private val endpointProvider: () -> String = { BuildConfig.ALLOWLIST_CHECK_URL.trim() }
+    private val endpointProvider: () -> String = { "" }
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _accessState = MutableStateFlow(AllowlistState(checking = true, message = "Checking access..."))
