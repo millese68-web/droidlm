@@ -2,6 +2,7 @@ package ai.droidlm.execution
 
 import ai.droidlm.appinventory.AppInventoryRepository
 import ai.droidlm.diagnostics.SpeechDiagnosticsLogger
+import ai.droidlm.intent.DroidLmAction
 import ai.droidlm.intent.DialogButtonRole
 import ai.droidlm.intent.ImeActionType
 import ai.droidlm.intent.MenuType
@@ -102,6 +103,10 @@ class ExecutionInstallMonitorRunnerTest {
             executionDiagnostics = ExecutionDiagnostics(diagnostics, portal),
             cancellationResult = { null },
             finish = { it },
+            executeAction = { action, _, _, _ ->
+                if (action is DroidLmAction.OpenApp) portal.openApp(action.packageName)
+                else ActionResult.fail("Unexpected action", "UNEXPECTED_ACTION")
+            },
             nowProvider = nowProvider,
             delayProvider = delayProvider
         )

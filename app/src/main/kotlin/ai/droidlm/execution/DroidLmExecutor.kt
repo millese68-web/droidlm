@@ -126,7 +126,8 @@ class DroidLmExecutor(
         uiState = _uiState,
         executionDiagnostics = executionDiagnostics,
         cancellationResult = ::ensureNotCancelled,
-        finish = ::finish
+        finish = ::finish,
+        executeAction = ::executeAction
     )
     private val adaptiveGoalRunner = ExecutionAdaptiveGoalRunner(
         appInventoryRepository = appInventoryRepository,

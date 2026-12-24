@@ -1,6 +1,7 @@
 package ai.droidlm.execution
 
 import ai.droidlm.appinventory.AppInventoryRepository
+import ai.droidlm.intent.DroidLmAction
 import ai.droidlm.intent.SpeechTextNormalizer
 import ai.droidlm.logs.ActionLogRepository
 import ai.droidlm.logs.ActionLogType
@@ -53,6 +54,7 @@ internal class ExecutionInstallMonitorRunner(
     private val executionDiagnostics: ExecutionDiagnostics,
     private val cancellationResult: () -> ActionResult?,
     private val finish: (ActionResult) -> ActionResult,
+    private val executeAction: suspend (DroidLmAction, String, Boolean, String?) -> ActionResult,
     private val nowProvider: () -> Long = { System.currentTimeMillis() },
     private val delayProvider: suspend (Long) -> Unit = { delay(it) },
     private val pollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS,
@@ -139,7 +141,16 @@ internal class ExecutionInstallMonitorRunner(
         }
 
         uiState.value = uiState.value.copy(status = "Opening ${target.label}", lastResult = "Install finished")
-        val openResult = portalController.openApp(target.packageName)
+        val openResult = executeAction(
+            DroidLmAction.OpenApp(
+                appName = target.appName,
+                packageName = target.packageName,
+                reason = "Open ${target.label} after installation is complete"
+            ),
+            transcript,
+            false,
+            diagnosticSessionId
+        )
         debugEvent(
             diagnosticSessionId,
             "install_monitor_open_result",
