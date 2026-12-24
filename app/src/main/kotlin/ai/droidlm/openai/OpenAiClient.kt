@@ -154,7 +154,7 @@ class OpenAiClient(
         return if (promptTooLarge(prompt)) builder(PromptContextBudgeter.STRICT_CONTEXT_TOKEN_BUDGET) else prompt
     }
 
-    private fun promptTooLarge(prompt: String): Boolean = estimateTokens(SYSTEM_PROMPT.length + prompt.length) > HARD_PROMPT_TOKEN_CEILING
+    private fun promptTooLarge(prompt: String): Boolean = PromptContextBudgeter.estimateTokens(SYSTEM_PROMPT.length + prompt.length) > HARD_PROMPT_TOKEN_CEILING
 
     private fun promptTooLargeFailure(): RelayCallResult.Failure = RelayCallResult.Failure(
         "Prompt context is too large after compaction. Try a narrower request or search within the current document first.",

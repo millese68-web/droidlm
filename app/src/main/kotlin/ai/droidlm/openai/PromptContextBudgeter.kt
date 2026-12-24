@@ -664,7 +664,7 @@ internal object PromptContextBudgeter {
         return matches * 90 + if (matches == goalTokens.size && matches > 0) 120 else 0
     }
 
-    private fun estimateTokens(chars: Int): Int = (chars + CHARS_PER_TOKEN - 1) / CHARS_PER_TOKEN
+    internal fun estimateTokens(chars: Int): Int = (chars + CHARS_PER_TOKEN - 1) / CHARS_PER_TOKEN
 
     private fun JSONObject.jsonChars(): Int = toString().length
     private fun JSONArray.jsonChars(): Int = toString().length
