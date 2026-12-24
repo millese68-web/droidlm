@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <unistd.h>
@@ -32,6 +33,26 @@ llama_context * g_context = nullptr;
 llama_batch g_batch = {};
 common_chat_templates_ptr g_chat_templates;
 bool g_backend_initialized = false;
+std::mutex g_model_load_log_mutex;
+std::string g_model_load_log;
+constexpr size_t MAX_MODEL_LOAD_LOG_BYTES = 6000;
+
+void capture_model_load_log(enum ggml_log_level level, const char * text, void *) {
+    if (text == nullptr) return;
+    if (level == GGML_LOG_LEVEL_WARN || level == GGML_LOG_LEVEL_ERROR || level == GGML_LOG_LEVEL_CONT) {
+        std::lock_guard<std::mutex> lock(g_model_load_log_mutex);
+        g_model_load_log.append(text);
+        if (g_model_load_log.size() > MAX_MODEL_LOAD_LOG_BYTES) {
+            g_model_load_log.erase(0, g_model_load_log.size() - MAX_MODEL_LOAD_LOG_BYTES);
+        }
+    }
+    int priority = ANDROID_LOG_VERBOSE;
+    if (level == GGML_LOG_LEVEL_DEBUG) priority = ANDROID_LOG_DEBUG;
+    else if (level == GGML_LOG_LEVEL_INFO) priority = ANDROID_LOG_INFO;
+    else if (level == GGML_LOG_LEVEL_WARN) priority = ANDROID_LOG_WARN;
+    else if (level == GGML_LOG_LEVEL_ERROR) priority = ANDROID_LOG_ERROR;
+    __android_log_write(priority, "DroidLM-llama", text);
+}
 
 llama_pos g_system_prompt_position = 0;
 llama_pos g_current_position = 0;
@@ -270,7 +291,7 @@ Java_ai_droidlm_ondevice_LlamaOnDeviceEngine_nativeInit(JNIEnv *env, jobject, js
         return;
     }
     const char *path = env->GetStringUTFChars(native_lib_dir, nullptr);
-    llama_log_set(common_log_default_callback, nullptr);
+    llama_log_set(capture_model_load_log, nullptr);
     ggml_backend_load_all_from_path(path);
     env->ReleaseStringUTFChars(native_lib_dir, path);
     llama_backend_init();
@@ -281,6 +302,10 @@ extern "C"
 JNIEXPORT jint JNICALL
 Java_ai_droidlm_ondevice_LlamaOnDeviceEngine_nativeLoadModel(JNIEnv *env, jobject, jstring model_path, jint context_size) {
     unload_model();
+    {
+        std::lock_guard<std::mutex> lock(g_model_load_log_mutex);
+        g_model_load_log.clear();
+    }
     const char *path = env->GetStringUTFChars(model_path, nullptr);
     llama_model_params model_params = llama_model_default_params();
     g_model = llama_model_load_from_file(path, model_params);
@@ -297,6 +322,17 @@ Java_ai_droidlm_ondevice_LlamaOnDeviceEngine_nativeLoadModel(JNIEnv *env, jobjec
     g_chat_templates = common_chat_templates_init(g_model, "");
     clear_generation_state();
     return 0;
+}
+
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_ai_droidlm_ondevice_LlamaOnDeviceEngine_nativeGetLastError(JNIEnv *env, jobject) {
+    std::string message;
+    {
+        std::lock_guard<std::mutex> lock(g_model_load_log_mutex);
+        message = g_model_load_log;
+    }
+    return env->NewStringUTF(message.c_str());
 }
 
 extern "C"

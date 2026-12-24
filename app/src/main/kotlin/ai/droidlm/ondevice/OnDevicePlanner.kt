@@ -54,7 +54,8 @@ class OnDevicePlanner(
         val message: String,
         val downloadedBytes: Long? = null,
         val totalBytes: Long? = null,
-        val progressFraction: Float? = null
+        val progressFraction: Float? = null,
+        val modelDownloaded: Boolean = false
     ) {
         val progressLabel: String?
             get() = if (downloadedBytes != null || totalBytes != null) {
@@ -98,7 +99,8 @@ class OnDevicePlanner(
         _status.value = Status(
             Status.Phase.ERROR,
             if (detail == null) "Local model download or preparation failed (" + error::class.java.simpleName + ")."
-            else "Local model download or preparation failed: " + detail
+            else "Local model download or preparation failed: " + detail,
+            modelDownloaded = hasVerifiedModelFile()
         )
         logModelDiagnostic("download_or_prepare_failure", "errorClass=${error::class.java.simpleName}; detail=${safeDiagnosticDetail(error.message)}")
         logs.log(ActionLogType.ERROR, "Local model download or preparation failed (" + error::class.java.simpleName + ")")
@@ -114,7 +116,8 @@ class OnDevicePlanner(
                         _status.value = Status(
                             Status.Phase.ERROR,
                             if (detail == null) "Could not prepare the local planner (${error::class.java.simpleName})"
-                            else "Local model preparation failed: $detail"
+                            else "Local model preparation failed: $detail",
+                            modelDownloaded = hasVerifiedModelFile()
                         )
                         logModelDiagnostic("prepare_failure", "errorClass=${error::class.java.simpleName}; detail=${safeDiagnosticDetail(error.message)}")
                         logs.log(ActionLogType.ERROR, "Local model preparation failed (${error::class.java.simpleName})")
@@ -343,17 +346,17 @@ class OnDevicePlanner(
                 throw IOException("The local planning model is not downloaded yet")
             }
             if (modelLoaded) {
-                _status.value = Status(Status.Phase.READY, "Local planning ready")
+                _status.value = Status(Status.Phase.READY, "Local planning ready", modelDownloaded = true)
                 return
             }
             val markerMatches = markerFile.readText().trim() == MODEL_SHA256
             logModelDiagnostic("load_preflight", "modelExists=${modelFile.isFile}; modelBytes=${modelFile.length()}; markerMatches=$markerMatches; abi=${Build.SUPPORTED_ABIS.firstOrNull().orEmpty()}; contextSize=$LOCAL_CONTEXT_SIZE; freeBytes=${StatFs(context.filesDir.absolutePath).availableBytes}")
-            _status.value = Status(Status.Phase.LOADING, "Preparing local planning")
+            _status.value = Status(Status.Phase.LOADING, "Preparing local planning", modelDownloaded = true)
             logModelDiagnostic("native_load_started", "engine=llama.cpp; contextSize=$LOCAL_CONTEXT_SIZE")
             engine.ensureModelLoaded(modelFile.absolutePath, LOCAL_CONTEXT_SIZE)
             modelLoaded = true
             logModelDiagnostic("native_load_succeeded", "modelBytes=${modelFile.length()}; contextSize=$LOCAL_CONTEXT_SIZE")
-            _status.value = Status(Status.Phase.READY, "Local planning ready")
+            _status.value = Status(Status.Phase.READY, "Local planning ready", modelDownloaded = true)
             logs.log(ActionLogType.ACTION_RESULT, "Local planning model loaded", "contextSize=$LOCAL_CONTEXT_SIZE")
         }
     }
@@ -457,11 +460,15 @@ class OnDevicePlanner(
         }
     }
 
+    private fun hasVerifiedModelFile(): Boolean = runCatching {
+        modelFile.isFile && markerFile.isFile && markerFile.readText().trim() == MODEL_SHA256
+    }.getOrDefault(false)
+
     private fun initialStatus(): Status {
         val unsupported = unsupportedStatus()
         if (unsupported != null) return unsupported
         if (modelFile.isFile && markerFile.isFile && markerFile.readText().trim() == MODEL_SHA256) {
-            return Status(Status.Phase.DOWNLOADED, "Local planning model downloaded. Enable privacy mode to prepare it.")
+            return Status(Status.Phase.DOWNLOADED, "Local planning model downloaded. Enable privacy mode to prepare it.", modelDownloaded = true)
         }
         return Status(Status.Phase.NOT_DOWNLOADED, "Download the local planning model to use privacy mode")
     }

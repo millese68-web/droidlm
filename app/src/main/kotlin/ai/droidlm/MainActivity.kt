@@ -972,7 +972,7 @@ private fun PrivacyModelDialog(
         confirmButton = {
             when {
                 plannerStatusShowsDownload(plannerStatus) -> Button(onClick = onDownload) { Text("Download model") }
-                plannerStatusCanPrepare(plannerStatus) -> Button(onClick = onPrepare) { Text("Prepare model") }
+                plannerStatusCanPrepare(plannerStatus) -> Button(onClick = onPrepare) { Text(plannerPrepareButtonLabel(plannerStatus)) }
                 else -> Button(onClick = onDismiss) { Text("Close") }
             }
         },
@@ -1004,7 +1004,7 @@ private fun PrivacyPlannerSettingsCard(
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         when {
             plannerStatusShowsDownload(plannerStatus) -> Button(onClick = onDownload) { Text("Download model") }
-            plannerStatusCanPrepare(plannerStatus) -> Button(onClick = onPrepare) { Text("Prepare model") }
+            plannerStatusCanPrepare(plannerStatus) -> Button(onClick = onPrepare) { Text(plannerPrepareButtonLabel(plannerStatus)) }
         }
         OutlinedButton(onClick = onDismiss) { Text("Dismiss") }
     }
@@ -1043,13 +1043,17 @@ private fun DownloadProgressDetails(
 }
 
 private fun plannerStatusShowsDownload(status: OnDevicePlanner.Status): Boolean = when (status.phase) {
-    OnDevicePlanner.Status.Phase.NOT_DOWNLOADED,
-    OnDevicePlanner.Status.Phase.ERROR -> true
+    OnDevicePlanner.Status.Phase.NOT_DOWNLOADED -> true
+    OnDevicePlanner.Status.Phase.ERROR -> !status.modelDownloaded
     else -> false
 }
 
 private fun plannerStatusCanPrepare(status: OnDevicePlanner.Status): Boolean =
-    status.phase == OnDevicePlanner.Status.Phase.DOWNLOADED
+    status.phase == OnDevicePlanner.Status.Phase.DOWNLOADED ||
+        (status.phase == OnDevicePlanner.Status.Phase.ERROR && status.modelDownloaded)
+
+private fun plannerPrepareButtonLabel(status: OnDevicePlanner.Status): String =
+    if (status.phase == OnDevicePlanner.Status.Phase.ERROR) "Retry model loading" else "Prepare model"
 
 
 @Composable

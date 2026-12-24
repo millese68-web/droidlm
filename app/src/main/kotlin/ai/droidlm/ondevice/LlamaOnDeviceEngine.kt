@@ -31,7 +31,16 @@ internal class LlamaOnDeviceEngine(
         }
         val loadResult = nativeLoadModel(modelPath, contextSize)
         if (loadResult != 0) {
-            throw IOException("Could not load local model (code $loadResult)")
+            val nativeDetail = nativeGetLastError()
+                ?.replace(Regex("[\\r\\n\\t]+"), " ")
+                ?.trim()
+                ?.takeLast(1200)
+                ?.takeIf { it.isNotBlank() }
+            val message = buildString {
+                append("Could not load local model (code $loadResult)")
+                if (nativeDetail != null) append(": ").append(nativeDetail)
+            }
+            throw IOException(message)
         }
         loadedModelPath = modelPath
     }
@@ -83,6 +92,7 @@ internal class LlamaOnDeviceEngine(
 
     private external fun nativeInit(nativeLibDir: String)
     private external fun nativeLoadModel(modelPath: String, contextSize: Int): Int
+    private external fun nativeGetLastError(): String?
     private external fun nativeGenerateJson(
         systemPrompt: String,
         userPrompt: String,
