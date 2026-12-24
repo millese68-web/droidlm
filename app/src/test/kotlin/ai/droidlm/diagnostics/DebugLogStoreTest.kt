@@ -71,6 +71,9 @@ class DebugLogStoreTest {
             val manifest = zip.readEntry("manifest.json")
             assertTrue(manifest.contains("\"path\":\"issue-description.txt\""))
             assertTrue(manifest.contains("\"category\":\"issue\""))
+            assertFalse(zip.entries().asSequence().any { it.name.contains("state/") })
+        }
+        assertFalse(File(context.cacheDir, "droidlm-debug-logs").exists())
         }
     }
 
@@ -95,11 +98,13 @@ class DebugLogStoreTest {
         assertNotNull(bundle)
         ZipFile(bundle!!).use { zip ->
             val manifest = zip.readEntry("manifest.json")
-            assertTrue(manifest.contains("\"includesRawAudio\":true"))
-            assertTrue(manifest.contains("\"includesLlmTraces\":true"))
-            assertTrue(manifest.contains("\"raw_microphone_audio\""))
-            assertTrue(manifest.contains("\"llm_request_response_trace\""))
+            assertTrue(manifest.contains("\"includesRawAudio\":false"))
+            assertTrue(manifest.contains("\"includesLlmTraces\":false"))
+            assertTrue(manifest.contains("\"includesScreenshots\":false"))
             assertTrue(manifest.contains("\"apiKeysIncluded\":false"))
+            assertFalse(zip.entries().asSequence().any { it.name.contains("audio/") || it.name.contains("llm/") || it.name.contains("screenshots/") })
+        }
+        assertFalse(File(context.cacheDir, "droidlm-debug-logs").exists())
         }
     }
 
@@ -126,10 +131,12 @@ class DebugLogStoreTest {
         val bundle = debugLogStore.createBundle()
         assertNotNull(bundle)
         assertFalse(expired.exists())
+        assertFalse(fresh!!.exists())
         ZipFile(bundle!!).use { zip ->
             assertFalse(zip.entries().asSequence().any { it.name.contains("expired") })
-            assertTrue(zip.entries().asSequence().any { it.name.contains("fresh") })
+            assertFalse(zip.entries().asSequence().any { it.name.contains("fresh") })
         }
+        assertFalse(File(context.cacheDir, "droidlm-debug-logs").exists())
     }
 
     private fun ZipFile.readEntry(name: String): String {

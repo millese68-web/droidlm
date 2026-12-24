@@ -312,7 +312,7 @@ class DroidLmViewModel(
             deps.actionLogRepository.log(
                 ActionLogType.ACTION_RESULT,
                 "Troubleshooting logs enabled",
-                "Exports may include spoken text, screenshots, audio, and speech-recognition state."
+                "Exports include sanitized diagnostic metadata and may include an issue description you provide. Raw screenshots, audio, and LLM traces are excluded."
             )
         } else {
             deps.speechDiagnosticsLogger.clear()

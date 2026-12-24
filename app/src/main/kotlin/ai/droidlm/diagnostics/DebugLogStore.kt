@@ -135,13 +135,26 @@ class DebugLogStore(
                 "issueDescriptionBytes" to issueDescriptionBytes
             )
         )
-        val speechSnapshot = speechDiagnosticsLogger.exportSnapshot()
-        val retainedFiles = captureDirectory
+        val retainedFilesOnDisk = captureDirectory
             .takeIf { it.isDirectory }
             ?.walkTopDown()
             ?.filter { it.isFile && it.length() > 0L }
             ?.toList()
             .orEmpty()
+        if (retainedFilesOnDisk.isNotEmpty()) {
+            recordEvent(
+                "bundle_retained_files_excluded",
+                mapOf(
+                    "fileCount" to retainedFilesOnDisk.size,
+                    "categories" to categorySummary(retainedFilesOnDisk).keys.sorted()
+                )
+            )
+            // Retained files may contain screenshots, audio, prompts, or model responses.
+            // Remove legacy cache contents rather than copying them into a diagnostic export.
+            captureDirectory.deleteRecursively()
+        }
+        val retainedFiles = emptyList<File>()
+        val speechSnapshot = speechDiagnosticsLogger.exportSnapshot()
 
         recordEvent(
             "bundle_sources_collected",
