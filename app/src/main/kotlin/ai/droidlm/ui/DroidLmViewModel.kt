@@ -298,7 +298,7 @@ class DroidLmViewModel(
             deps.actionLogRepository.log(ActionLogType.ACTION_RESULT, "Downloaded the local planning model")
             deps.executor.retryPlannerKeySetupRequest()
         }.onFailure { error ->
-            deps.actionLogRepository.log(ActionLogType.ERROR, "Could not download the local planning model: ${error.message}")
+            deps.actionLogRepository.log(ActionLogType.ERROR, "Could not download the local planning model")
         }
     }
     fun preparePrivacyModel() {
@@ -341,8 +341,8 @@ class DroidLmViewModel(
             deps.debugLogStore.recordEvent("save_succeeded", mapOf("zipName" to file.name, "zipBytes" to file.length()))
             deps.actionLogRepository.log(ActionLogType.ACTION_RESULT, "Saved debug logs")
         }.onFailure { error ->
-            deps.debugLogStore.recordEvent("save_failed", mapOf("message" to error.message, "errorClass" to error::class.java.name, "zipName" to file.name, "zipBytes" to file.length()))
-            deps.actionLogRepository.log(ActionLogType.ERROR, "Could not save debug logs: ${error.message}")
+            deps.debugLogStore.recordEvent("save_failed", mapOf("errorClass" to error::class.java.name, "zipName" to file.name, "zipBytes" to file.length()))
+            deps.actionLogRepository.log(ActionLogType.ERROR, "Could not save debug logs")
         }
     }
 
