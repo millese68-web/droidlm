@@ -6,18 +6,10 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("com.google.gms.google-services")
 }
 
 val baseApplicationId = "com.droidlm"
 val debugApplicationId = "$baseApplicationId.debug"
-val googleServicesFile = file("google-services.json")
-val googleServicesText = googleServicesFile.takeIf { it.isFile }?.readText()
-val hasMatchingGoogleServicesConfig = googleServicesText != null && listOf(baseApplicationId, debugApplicationId)
-    .any { packageName -> googleServicesText.contains("\"package_name\": \"$packageName\"") }
-if (googleServicesText != null && !hasMatchingGoogleServicesConfig) {
-    logger.warn("Ignoring app/google-services.json because it does not match $baseApplicationId or $debugApplicationId.")
-}
 val baseVersionCode = 31
 val baseVersionName = "0.1.30"
 
@@ -121,7 +113,6 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = baseVersionCode
-        buildConfigField("boolean", "FIREBASE_AUTH_CONFIGURED", hasMatchingGoogleServicesConfig.toString())
         versionName = baseVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -223,12 +214,6 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
-    implementation(platform("com.google.firebase:firebase-bom:34.13.0"))
-    implementation("com.google.firebase:firebase-auth")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
-    implementation("androidx.credentials:credentials:1.3.0")
-    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
-    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.bihe0832.android:lib-sherpa-onnx:6.25.21")
     implementation("com.alphacephei:vosk-android:0.3.47")
