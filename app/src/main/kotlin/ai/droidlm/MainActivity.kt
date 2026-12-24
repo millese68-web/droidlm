@@ -40,8 +40,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -49,6 +51,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +66,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +79,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val MAX_DEBUG_ISSUE_DESCRIPTION_CHARS = 4_000
 
@@ -556,14 +563,132 @@ private fun SettingsPage(
 }
 
 @Composable
+@Composable
 private fun TargetAppAllowlistSection(settings: DroidLmSettings, viewModel: DroidLmViewModel) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var packageText by remember(settings.packageAllowlist) { mutableStateOf(settings.packageAllowlist) }
+    var showPicker by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
+    var scanError by remember { mutableStateOf<String?>(null) }
+    var installedApps by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
+    var selectedPackages by remember(settings.packageAllowlist) {
+        mutableStateOf(TargetAppAllowlist.parse(settings.packageAllowlist))
+    }
+
     DroidCard {
         Text("Target app allowlist", fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif, fontSize = 20.sp)
-        Text("Agent app launching is blocked unless the package ID is listed here. Enter only the apps you want DroidLM to open, one package ID per line or separated by commas. An empty list blocks all app launches.", color = DroidLmColors.TextMuted)
-        OutlinedTextField(value = packageText, onValueChange = { packageText = it }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 5, label = { Text("Allowed package IDs") })
-        Button(onClick = { viewModel.updatePackageAllowlist(packageText) }, modifier = Modifier.fillMaxWidth()) { Text("Save target apps") }
-        Text(if (settings.packageAllowlist.isBlank()) "Current state: no apps allowed" else "Saved package IDs: " + TargetAppAllowlist.parse(settings.packageAllowlist).size, color = DroidLmColors.TextMuted, fontSize = 13.sp)
+        Text(
+            "Only selected apps can be opened by the agent. Scan installed launchable apps, select trusted apps, then save. An empty list blocks all app launches.",
+            color = DroidLmColors.TextMuted
+        )
+        OutlinedButton(
+            onClick = {
+                scanning = true
+                scanError = null
+                scope.launch {
+                    val result = runCatching {
+                        withContext(Dispatchers.IO) {
+                            val packageManager = context.packageManager
+                            val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                            val resolved = if (Build.VERSION.SDK_INT >= 33) {
+                                packageManager.queryIntentActivities(
+                                    launcherIntent,
+                                    PackageManager.ResolveInfoFlags.of(0L)
+                                )
+                            } else {
+                                @Suppress("DEPRECATION")
+                                packageManager.queryIntentActivities(launcherIntent, 0)
+                            }
+                            resolved.mapNotNull { info ->
+                                val activityInfo = info.activityInfo ?: return@mapNotNull null
+                                val packageName = activityInfo.packageName
+                                if (packageName.isBlank()) return@mapNotNull null
+                                val appInfo = activityInfo.applicationInfo
+                                val label = runCatching {
+                                    packageManager.getApplicationLabel(appInfo).toString()
+                                }.getOrElse {
+                                    runCatching { info.loadLabel(packageManager).toString() }.getOrDefault(packageName)
+                                }
+                                packageName to label
+                            }
+                                .distinctBy { it.first }
+                                .sortedWith(compareBy<Pair<String, String>> { it.second.lowercase() }.thenBy { it.first })
+                        }
+                    }
+                    result.onSuccess { apps ->
+                        installedApps = apps
+                        selectedPackages = TargetAppAllowlist.parse(packageText)
+                        if (apps.isEmpty()) {
+                            scanError = "No launchable apps were returned. Check Android app visibility and try again."
+                        } else {
+                            showPicker = true
+                        }
+                    }.onFailure { error ->
+                        scanError = "App scan failed: " + (error.message?.take(180) ?: error.javaClass.simpleName)
+                    }
+                    scanning = false
+                }
+            },
+            enabled = !scanning,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (scanning) "Scanning installed apps..." else "Scan installed apps and choose")
+        }
+        scanError?.let { Text(it, color = DroidLmColors.Danger) }
+        OutlinedTextField(
+            value = packageText,
+            onValueChange = { packageText = it },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 2,
+            maxLines = 5,
+            label = { Text("Allowed package IDs") }
+        )
+        Button(onClick = { viewModel.updatePackageAllowlist(packageText) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Save target apps")
+        }
+        Text(
+            if (settings.packageAllowlist.isBlank()) "Current state: no apps allowed"
+            else "Saved package IDs: " + TargetAppAllowlist.parse(settings.packageAllowlist).size,
+            color = DroidLmColors.TextMuted,
+            fontSize = 13.sp
+        )
+    }
+
+    if (showPicker) {
+        AlertDialog(
+            onDismissRequest = { showPicker = false },
+            title = { Text("Choose allowed apps (\${installedApps.size})") },
+            text = {
+                LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                    items(installedApps, key = { it.first }) { app ->
+                        val packageName = app.first
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Checkbox(
+                                checked = packageName in selectedPackages,
+                                onCheckedChange = { checked ->
+                                    selectedPackages = if (checked) selectedPackages + packageName else selectedPackages - packageName
+                                }
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(app.second)
+                                Text(packageName, color = DroidLmColors.TextMuted, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    packageText = selectedPackages.sorted().joinToString("\n")
+                    viewModel.updatePackageAllowlist(packageText)
+                    showPicker = false
+                }) { Text("Save selected apps") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPicker = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 
@@ -1130,7 +1255,7 @@ private fun AssistantSettingsSection(
                 OutlinedButton(onClick = viewModel::downloadPrivacyModel) { Text("Download model") }
             }
             if (plannerStatusCanPrepare(onDevicePlannerStatus)) {
-                OutlinedButton(onClick = viewModel::preparePrivacyModel) { Text("Prepare model") }
+                OutlinedButton(onClick = viewModel::preparePrivacyModel) { Text(plannerPrepareButtonLabel(onDevicePlannerStatus)) }
             }
         }
 

@@ -290,10 +290,10 @@ Java_ai_droidlm_ondevice_LlamaOnDeviceEngine_nativeInit(JNIEnv *env, jobject, js
     if (g_backend_initialized) {
         return;
     }
-    const char *path = env->GetStringUTFChars(native_lib_dir, nullptr);
+    (void) native_lib_dir;
     llama_log_set(capture_model_load_log, nullptr);
-    ggml_backend_load_all_from_path(path);
-    env->ReleaseStringUTFChars(native_lib_dir, path);
+    // The Android build statically registers the CPU backend. Do not rely on
+    // scanning nativeLibraryDir for dynamically loaded backend plugin modules.
     llama_backend_init();
     g_backend_initialized = true;
 }
