@@ -495,7 +495,7 @@ internal class ExecutionPlanningCoordinator(
                 is RelayCallResult.Success -> {
                     val plannedAction = planned.value
                     val action = plannedAction.action
-                    logs.log(ActionLogType.PARSED_ACTION, action.displayName())
+                    logs.log(ActionLogType.PARSED_ACTION, "Action planned", "actionType=${action.javaClass.simpleName}")
                     if (action == DroidLmAction.Done) return finish(ActionResult.ok("Task complete"))
                     val safety = safetyClassifier.classify(goal, action, state, settings.sensitiveAppScreenshotDenylist)
                     recordSafetyDecision(diagnosticSessionId, "local_loop_step_$step", safety, settings.requireRiskConfirmation)
@@ -506,7 +506,7 @@ internal class ExecutionPlanningCoordinator(
                     )
                     if (!confidencePolicy.allowed) {
                         val message = confidencePolicy.reason ?: "Planner confidence policy blocked ${action.displayName()}"
-                        debugEvent(diagnosticSessionId, "local_loop_confidence_blocked", mapOf("step" to step, "action" to action.displayName(), "confidence" to plannedAction.confidence.name, "message" to message))
+                        debugEvent(diagnosticSessionId, "local_loop_confidence_blocked", mapOf("step" to step, "actionType" to action.javaClass.simpleName, "confidence" to plannedAction.confidence.name, "message" to message))
                         history += "${action.displayName()} blocked by confidence policy: $message"
                         lastResult = ActionResult.fail(message, "PLAN_CONFIDENCE_BLOCKED")
                         continue
@@ -516,7 +516,7 @@ internal class ExecutionPlanningCoordinator(
                         if (!confirmed) return finish(ActionResult.fail("Planner action cancelled", "CONFIRMATION_REJECTED"))
                     }
                     lastResult = executeAction(action, goal, false, diagnosticSessionId)
-                    debugEvent(diagnosticSessionId, "local_loop_step_result", mapOf("step" to step, "action" to action.displayName(), "success" to lastResult.success, "errorCode" to lastResult.errorCode, "expectedResult" to plannedAction.expectedResult))
+                    debugEvent(diagnosticSessionId, "local_loop_step_result", mapOf("step" to step, "actionType" to action.javaClass.simpleName, "success" to lastResult.success, "errorCode" to lastResult.errorCode, "expectedResult" to plannedAction.expectedResult))
                     history += "${action.displayName()} -> ${lastResult.success}: ${lastResult.message}"
                     if (!lastResult.success || action is DroidLmAction.NoOp) return finish(lastResult)
                 }
