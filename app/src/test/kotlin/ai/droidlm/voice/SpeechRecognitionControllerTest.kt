@@ -163,12 +163,14 @@ class SpeechRecognitionControllerTest {
     private class FakeOfflineRecognizer(
         override val providerLabel: String,
         private val transcript: String = "",
-        private val failure: Throwable? = null
+        private val failure: Throwable? = null,
+        private val supportedLanguages: Set<String> = setOf("en")
     ) : OfflineSpeechRecognizer {
         var recognitionCalls = 0
             private set
 
-        override fun supportsLanguage(languageTag: String): Boolean = true
+        override fun supportsLanguage(languageTag: String): Boolean =
+            java.util.Locale.forLanguageTag(languageTag).language in supportedLanguages
 
         override suspend fun preloadModel(languageTag: String, source: String): Boolean = failure == null
 
@@ -188,6 +190,48 @@ class SpeechRecognitionControllerTest {
         override fun cancelCurrent(): Boolean = false
     }
 
+
+    @Test fun voskSupportsChineseAndEnglishButDoesNotClaimOtherLanguages() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val logs = ActionLogRepository()
+        val diagnostics = SpeechDiagnosticsLogger(context, SettingsRepository(context), logs)
+        val recognizer = VoskOfflineSpeechRecognizer(context, logs, diagnostics)
+
+        assertTrue(recognizer.supportsLanguage("zh-CN"))
+        assertTrue(recognizer.supportsLanguage("zh-Hans-CN"))
+        assertTrue(recognizer.supportsLanguage("en-US"))
+        assertFalse(recognizer.supportsLanguage("ja-JP"))
+    }
+
+    @Test fun fallbackSelectsVoskForChineseWhenSherpaOnlySupportsEnglish() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val logs = ActionLogRepository()
+        val diagnostics = SpeechDiagnosticsLogger(context, SettingsRepository(context), logs)
+        val primary = FakeOfflineRecognizer(
+            providerLabel = "Sherpa offline English speech",
+            transcript = "should not be used",
+            supportedLanguages = setOf("en")
+        )
+        val fallback = FakeOfflineRecognizer(
+            providerLabel = "Built-in offline Vosk speech",
+            transcript = "打开设置",
+            supportedLanguages = setOf("en", "zh")
+        )
+        val recognizer = FallbackOfflineSpeechRecognizer(primary, fallback, diagnostics)
+
+        assertTrue(recognizer.supportsLanguage("zh-CN"))
+        val transcript = recognizer.recognizeCommand(
+            languageTag = "zh-CN",
+            maxDurationMs = 5_000L,
+            diagnosticSessionId = "chinese-fallback-test",
+            callbacks = VoskOfflineSpeechRecognizer.Callbacks()
+        )
+
+        assertEquals("打开设置", transcript)
+        assertEquals(0, primary.recognitionCalls)
+        assertEquals(1, fallback.recognitionCalls)
+        assertEquals(fallback.providerLabel, recognizer.providerLabel)
+    }
 
     @Test fun offlineRecognizerFallsBackWhenPrimaryFails() = runTest {
         val context = ApplicationProvider.getApplicationContext<Application>()
