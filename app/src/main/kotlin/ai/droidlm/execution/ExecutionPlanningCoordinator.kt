@@ -236,6 +236,7 @@ internal class ExecutionPlanningCoordinator(
         }
     }
 
+    // Expose the active local stage in the main task status so a stalled phase is identifiable on-device.
     private fun updatePlanningStage(message: String) {
         uiState.value = uiState.value.copy(status = message)
         logs.log(ActionLogType.PLANNER_STARTED, message)
