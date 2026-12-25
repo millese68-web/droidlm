@@ -22,14 +22,22 @@ import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
 import java.io.ByteArrayOutputStream
+import java.io.BufferedInputStream
 import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
 import java.util.Locale
+import java.util.zip.ZipInputStream
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.log10
 import kotlin.math.sqrt
+
+class ChineseSpeechModelDownloadException(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)
 
 open class VoskOfflineSpeechRecognizer(
     private val context: Context,
@@ -137,11 +145,12 @@ open class VoskOfflineSpeechRecognizer(
 
     private val modelLock = Any()
     private var cachedModel: Model? = null
+    private var cachedModelName: String? = null
 
     override open fun supportsLanguage(languageTag: String): Boolean {
         val locale = Locale.forLanguageTag(languageTag)
         val language = locale.language.ifBlank { languageTag.substringBefore('-') }
-        return language.equals("en", ignoreCase = true)
+        return language.equals("en", ignoreCase = true) || language.equals("zh", ignoreCase = true)
     }
 
     override open fun stopCurrent(): Boolean {
@@ -182,8 +191,9 @@ open class VoskOfflineSpeechRecognizer(
             diagnostics.record(null, "vosk_preload_skipped", mapOf("language" to languageTag, "source" to source, "reason" to "unsupported_language"))
             return@withContext false
         }
-        val cachedBefore = isModelCached()
-        val markerExistsBefore = modelReadyMarkerFile().isFile
+        val modelName = modelNameForLanguage(languageTag)
+        val cachedBefore = isModelCached(modelName)
+        val markerExistsBefore = modelReadyMarkerFile(modelName).isFile
         val startedAt = System.currentTimeMillis()
         diagnostics.record(
             null,
@@ -191,13 +201,13 @@ open class VoskOfflineSpeechRecognizer(
             mapOf(
                 "language" to languageTag,
                 "source" to source,
-                "assetModel" to ASSET_MODEL_NAME,
+                "assetModel" to modelName,
                 "modelCachedBefore" to cachedBefore,
                 "modelReadyMarkerExistsBefore" to markerExistsBefore,
                 "coldStart" to !cachedBefore
             )
         )
-        runCatching { loadModel() }
+        runCatching { loadModel(languageTag) }
             .onSuccess {
                 diagnostics.record(
                     null,
@@ -205,7 +215,7 @@ open class VoskOfflineSpeechRecognizer(
                     mapOf(
                         "language" to languageTag,
                         "source" to source,
-                        "assetModel" to ASSET_MODEL_NAME,
+                        "assetModel" to modelName,
                         "modelCachedBefore" to cachedBefore,
                         "modelReadyMarkerExistsBefore" to markerExistsBefore,
                         "coldStart" to !cachedBefore,
@@ -220,7 +230,7 @@ open class VoskOfflineSpeechRecognizer(
                     mapOf(
                         "language" to languageTag,
                         "source" to source,
-                        "assetModel" to ASSET_MODEL_NAME,
+                        "assetModel" to modelName,
                         "modelCachedBefore" to cachedBefore,
                         "modelReadyMarkerExistsBefore" to markerExistsBefore,
                         "durationMs" to (System.currentTimeMillis() - startedAt),
@@ -246,26 +256,27 @@ open class VoskOfflineSpeechRecognizer(
         }
 
         callbacks.onStarting()
-        val modelCachedBefore = isModelCached()
-        val modelReadyMarkerExistsBefore = modelReadyMarkerFile().isFile
+        val modelName = modelNameForLanguage(languageTag)
+        val modelCachedBefore = isModelCached(modelName)
+        val modelReadyMarkerExistsBefore = modelReadyMarkerFile(modelName).isFile
         val modelLoadStartedAt = System.currentTimeMillis()
         diagnostics.record(
             diagnosticSessionId,
             "vosk_model_loading",
             mapOf(
                 "language" to languageTag,
-                "assetModel" to ASSET_MODEL_NAME,
+                "assetModel" to modelName,
                 "modelCachedBefore" to modelCachedBefore,
                 "modelReadyMarkerExistsBefore" to modelReadyMarkerExistsBefore,
                 "coldStart" to !modelCachedBefore
             )
         )
-        val model = loadModel()
+        val model = loadModel(languageTag)
         diagnostics.record(
             diagnosticSessionId,
             "vosk_model_ready",
             mapOf(
-                "model" to ASSET_MODEL_NAME,
+                "model" to modelName,
                 "modelCachedBefore" to modelCachedBefore,
                 "modelReadyMarkerExistsBefore" to modelReadyMarkerExistsBefore,
                 "coldStart" to !modelCachedBefore,
@@ -986,11 +997,12 @@ open class VoskOfflineSpeechRecognizer(
         if (!supportsLanguage(languageTag)) {
             throw IllegalStateException("Built-in offline speech currently supports English only.")
         }
-        val modelCachedBefore = isModelCached()
+        val modelName = modelNameForLanguage(languageTag)
+        val modelCachedBefore = isModelCached(modelName)
         val modelLoadStartedAt = System.currentTimeMillis()
         diagnostics.record(diagnosticSessionId, "vosk_file_model_loading", mapOf("bytes" to pcm.size, "sampleRate" to sampleRate, "audioDurationMs" to pcmDurationMs(pcm.size.toLong()), "modelCachedBefore" to modelCachedBefore, "coldStart" to !modelCachedBefore))
-        val model = loadModel()
-        diagnostics.record(diagnosticSessionId, "vosk_file_model_ready", mapOf("model" to ASSET_MODEL_NAME, "loadDurationMs" to (System.currentTimeMillis() - modelLoadStartedAt), "modelCachedBefore" to modelCachedBefore, "coldStart" to !modelCachedBefore))
+        val model = loadModel(languageTag)
+        diagnostics.record(diagnosticSessionId, "vosk_file_model_ready", mapOf("model" to modelName, "loadDurationMs" to (System.currentTimeMillis() - modelLoadStartedAt), "modelCachedBefore" to modelCachedBefore, "coldStart" to !modelCachedBefore))
         val result = transcribeCapturedPcm(model, pcm, sampleRate)
         diagnostics.record(
             diagnosticSessionId,
@@ -1006,19 +1018,142 @@ open class VoskOfflineSpeechRecognizer(
         result.transcript
     }
 
-    private fun loadModel(): Model = synchronized(modelLock) {
-        cachedModel ?: Model(ensureModelCopied().absolutePath).also { cachedModel = it }
+    private fun modelNameForLanguage(languageTag: String): String {
+        val language = Locale.forLanguageTag(languageTag).language
+        return when (language.lowercase(Locale.ROOT)) {
+            "en" -> ASSET_MODEL_NAME
+            "zh" -> CHINESE_MODEL_NAME
+            else -> throw IllegalArgumentException("Unsupported offline speech language: $languageTag")
+        }
     }
 
-    private fun ensureModelCopied(): File {
-        val target = File(context.filesDir, "vosk/$ASSET_MODEL_NAME")
+    private fun loadModel(languageTag: String): Model = synchronized(modelLock) {
+        val modelName = modelNameForLanguage(languageTag)
+        if (cachedModelName == modelName) cachedModel?.let { return@synchronized it }
+        runCatching { cachedModel?.close() }
+        cachedModel = null
+        cachedModelName = null
+        val modelDirectory = ensureModelCopied(modelName)
+        Model(modelDirectory.absolutePath).also {
+            cachedModel = it
+            cachedModelName = modelName
+        }
+    }
+
+    private fun ensureModelCopied(modelName: String): File {
+        val target = File(context.filesDir, "vosk/$modelName")
         val marker = File(target, READY_MARKER)
-        if (marker.isFile) return target
+        if (marker.isFile && isValidVoskModel(target)) return target
         target.deleteRecursively()
+        target.parentFile?.mkdirs()
+        if (modelName == CHINESE_MODEL_NAME) return downloadAndInstallChineseModel(target)
         target.mkdirs()
-        copyAssetPath(ASSET_MODEL_NAME, target)
-        marker.writeText(ASSET_MODEL_NAME)
+        copyAssetPath(modelName, target)
+        require(isValidVoskModel(target)) { "Bundled English Vosk model is incomplete." }
+        marker.writeText(modelName)
         return target
+    }
+
+    private fun downloadAndInstallChineseModel(target: File): File {
+        val archive = File(context.cacheDir, "$CHINESE_MODEL_NAME.zip")
+        val partialArchive = File(context.cacheDir, "$CHINESE_MODEL_NAME.zip.part")
+        val extractionDirectory = File(context.cacheDir, "$CHINESE_MODEL_NAME.extracting")
+        val installDirectory = File(target.parentFile, "$CHINESE_MODEL_NAME.installing")
+        try {
+            if (!archive.isFile || !sha256(archive).equals(CHINESE_MODEL_SHA256, ignoreCase = true)) {
+                archive.delete()
+                partialArchive.delete()
+                diagnostics.record(null, "vosk_chinese_model_download_started", mapOf("model" to CHINESE_MODEL_NAME, "expectedBytes" to CHINESE_MODEL_BYTES))
+                val connection = (URL(CHINESE_MODEL_URL).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 20_000
+                    readTimeout = 30_000
+                    instanceFollowRedirects = true
+                    requestMethod = "GET"
+                    setRequestProperty("User-Agent", "DroidLM-OfflineSpeech/1.0")
+                }
+                try {
+                    val responseCode = connection.responseCode
+                    require(responseCode in 200..299) { "Chinese speech model server returned HTTP $responseCode." }
+                    connection.inputStream.use { input ->
+                        FileOutputStream(partialArchive).use { output -> input.copyTo(output, 128 * 1024) }
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+                val actualSha256 = sha256(partialArchive)
+                require(actualSha256.equals(CHINESE_MODEL_SHA256, ignoreCase = true)) {
+                    "Chinese speech model checksum verification failed."
+                }
+                require(partialArchive.renameTo(archive)) { "Could not finalize downloaded Chinese speech model archive." }
+                diagnostics.record(null, "vosk_chinese_model_download_succeeded", mapOf("model" to CHINESE_MODEL_NAME, "bytes" to archive.length(), "sha256Verified" to true))
+            }
+
+            extractionDirectory.deleteRecursively()
+            extractionDirectory.mkdirs()
+            ZipInputStream(BufferedInputStream(archive.inputStream())).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    val entryName = entry.name.replace('\\', '/')
+                    val relativeName = entryName.removePrefix("$CHINESE_MODEL_NAME/")
+                    if (relativeName.isNotBlank()) {
+                        val outputFile = File(extractionDirectory, relativeName)
+                        val canonicalRoot = extractionDirectory.canonicalFile
+                        val canonicalOutput = outputFile.canonicalFile
+                        require(canonicalOutput.path.startsWith(canonicalRoot.path + File.separator)) {
+                            "Chinese speech model archive contains an invalid path."
+                        }
+                        if (entry.isDirectory) outputFile.mkdirs() else {
+                            outputFile.parentFile?.mkdirs()
+                            outputFile.outputStream().use { output -> zip.copyTo(output, 128 * 1024) }
+                        }
+                    }
+                    zip.closeEntry()
+                }
+            }
+
+            val extractedModel = if (isValidVoskModel(extractionDirectory)) extractionDirectory
+            else extractionDirectory.listFiles().orEmpty().firstOrNull { it.isDirectory && isValidVoskModel(it) }
+            ?: throw IllegalStateException("Downloaded Chinese speech model archive is incomplete.")
+
+            installDirectory.deleteRecursively()
+            require(extractedModel.copyRecursively(installDirectory, overwrite = true) && isValidVoskModel(installDirectory)) {
+                "Could not install the Chinese speech model."
+            }
+            target.deleteRecursively()
+            require(installDirectory.renameTo(target)) { "Could not activate the Chinese speech model." }
+            File(target, READY_MARKER).writeText(CHINESE_MODEL_NAME)
+            archive.delete()
+            extractionDirectory.deleteRecursively()
+            diagnostics.record(null, "vosk_chinese_model_install_succeeded", mapOf("model" to CHINESE_MODEL_NAME, "bytesOnDisk" to target.walkTopDown().filter { it.isFile }.sumOf { it.length() }))
+            return target
+        } catch (error: Exception) {
+            partialArchive.delete()
+            installDirectory.deleteRecursively()
+            extractionDirectory.deleteRecursively()
+            diagnostics.record(null, "vosk_chinese_model_install_failed", mapOf("model" to CHINESE_MODEL_NAME, "errorClass" to error::class.java.name, "message" to error.message))
+            throw ChineseSpeechModelDownloadException(
+                "Chinese offline speech model download or installation failed. Check your internet connection and try again.",
+                error
+            )
+        }
+    }
+
+    private fun isValidVoskModel(directory: File): Boolean =
+        File(directory, "am/final.mdl").isFile &&
+            File(directory, "conf/model.conf").isFile &&
+            File(directory, "graph/words.txt").isFile
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(128 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString(separator = "") { byte -> "%02x".format(byte) }
     }
 
     private fun copyAssetPath(assetPath: String, target: File) {
@@ -1113,9 +1248,9 @@ open class VoskOfflineSpeechRecognizer(
     }
 
 
-    private fun isModelCached(): Boolean = synchronized(modelLock) { cachedModel != null }
+    private fun isModelCached(modelName: String): Boolean = synchronized(modelLock) { cachedModelName == modelName && cachedModel != null }
 
-    private fun modelReadyMarkerFile(): File = File(context.filesDir, "vosk/$ASSET_MODEL_NAME/$READY_MARKER")
+    private fun modelReadyMarkerFile(modelName: String): File = File(context.filesDir, "vosk/$modelName/$READY_MARKER")
 
     private fun rmsSummaryFields(
         rmsSum: Double,
@@ -1251,6 +1386,10 @@ open class VoskOfflineSpeechRecognizer(
 
     private companion object {
         const val ASSET_MODEL_NAME = "vosk-model-en-us-0.22-lgraph"
+        const val CHINESE_MODEL_NAME = "vosk-model-small-cn-0.22"
+        const val CHINESE_MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-cn-0.22.zip"
+        const val CHINESE_MODEL_SHA256 = "3af8b0e7e0f835ae9d414ce5df580237a3cfb08d586c9fbbb0f7ff29ad5b14ba"
+        const val CHINESE_MODEL_BYTES = 44_000_000L
         const val READY_MARKER = ".droidlm-model-ready"
         const val BATCH_BUFFER_BYTES = 32_768
         const val SPEECH_TRIM_WINDOW_BYTES = 3_200
@@ -1273,7 +1412,7 @@ open class VoskOfflineSpeechRecognizer(
         const val MAX_AUDIO_QUEUE_CAPACITY = 1_024
         const val MAX_POST_STOP_DRAIN_WALL_MS = 3_000L
         const val MAX_POST_STOP_DRAIN_AUDIO_MS = 2_500L
-        const val VOSK_PROVIDER_LABEL = "Built-in offline English speech"
+        const val VOSK_PROVIDER_LABEL = "Built-in offline Vosk speech"
         const val MAX_TRANSCRIPT_DIAGNOSTIC_CHARS = 160
         private val STOPPING_CALLBACK_REASONS = setOf(
             "user_stop",
