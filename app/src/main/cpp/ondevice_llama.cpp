@@ -353,17 +353,26 @@ Java_ai_droidlm_ondevice_LlamaOnDeviceEngine_nativeGenerateJson(
     const char *system_chars = env->GetStringUTFChars(system_prompt, nullptr);
     const char *user_chars = env->GetStringUTFChars(user_prompt, nullptr);
     const char *schema_chars = env->GetStringUTFChars(json_schema, nullptr);
-    std::string result = generate_text(
-        system_chars,
-        user_chars,
-        schema_chars,
-        max_tokens,
-        temperature,
-        top_k,
-        top_p,
-        min_p,
-        presence_penalty
-    );
+    std::string result;
+    try {
+        result = generate_text(
+            system_chars,
+            user_chars,
+            schema_chars,
+            max_tokens,
+            temperature,
+            top_k,
+            top_p,
+            min_p,
+            presence_penalty
+        );
+    } catch (const std::exception &e) {
+        __android_log_print(ANDROID_LOG_ERROR, "DroidLM-llama", "Native generation exception: %s", e.what());
+        result = error_message(std::string("Native generation exception: ") + e.what());
+    } catch (...) {
+        __android_log_write(ANDROID_LOG_ERROR, "DroidLM-llama", "Unknown native generation exception");
+        result = error_message("Unknown native generation exception");
+    }
     env->ReleaseStringUTFChars(system_prompt, system_chars);
     env->ReleaseStringUTFChars(user_prompt, user_chars);
     env->ReleaseStringUTFChars(json_schema, schema_chars);

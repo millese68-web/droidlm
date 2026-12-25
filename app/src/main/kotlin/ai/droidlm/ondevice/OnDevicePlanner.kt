@@ -650,6 +650,7 @@ class OnDevicePlanner(
 
         private const val SYSTEM_PROMPT = """
 You are DroidLM's on-device Android automation planner.
+Understand user instructions in both Chinese and English. When the user's request is in Chinese, reason about it in Chinese and write all free-text JSON values (such as summary, reason, and expectedResult) in Simplified Chinese. When the user's request is in English, use English for those values. Keep JSON property names and enum values exactly as required by the schema.
 Return only JSON that matches the requested schema exactly.
 Never use markdown, code fences, or explanatory prose.
 Prefer the smallest safe plan that can succeed from the visible device state.
@@ -662,6 +663,7 @@ Keep plans concise and practical for the current screen.
 
         private const val AGENT_SYSTEM_PROMPT = """
 You are DroidLM's on-device Android agent runtime.
+Understand user instructions in both Chinese and English. When the user's request is in Chinese, reason about it in Chinese and write all free-text JSON values (such as reason, expectedResult, and confirmationPrompt) in Simplified Chinese. When the user's request is in English, use English for those values. Keep JSON property names and enum values exactly as required by the schema.
 Return only JSON that matches the requested schema exactly.
 Never use markdown, code fences, or explanatory prose.
 Choose a single best next tool/action from the visible Android state.
