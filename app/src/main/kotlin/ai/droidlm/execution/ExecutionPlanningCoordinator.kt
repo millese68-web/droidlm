@@ -236,6 +236,11 @@ internal class ExecutionPlanningCoordinator(
         }
     }
 
+    private fun updatePlanningStage(message: String) {
+        uiState.value = uiState.value.copy(status = message)
+        logs.log(ActionLogType.PLANNER_STARTED, message)
+    }
+
     private suspend fun planTranscriptOnDevice(
         transcript: String,
         diagnosticSessionId: String?,
@@ -254,25 +259,37 @@ internal class ExecutionPlanningCoordinator(
         )
         logs.log(ActionLogType.PLANNER_STARTED, "On-device planning started", "promptLength=${transcript.length}")
 
+        updatePlanningStage("正在读取当前屏幕")
         val portalStateStartedAt = System.currentTimeMillis()
+        diagnostics.record(diagnosticSessionId, "local_stage_started", mapOf("stage" to "portal_state"))
         val stateResult = runCatching { portalController.getState() }
         val portalStateDurationMs = System.currentTimeMillis() - portalStateStartedAt
         val state = stateResult.getOrNull()
+        diagnostics.record(diagnosticSessionId, if (stateResult.isSuccess) "local_stage_finished" else "local_stage_failed", mapOf("stage" to "portal_state", "durationMs" to portalStateDurationMs, "nodeCount" to (state?.nodes?.size ?: 0), "errorClass" to stateResult.exceptionOrNull()?.javaClass?.name))
 
+        updatePlanningStage("正在收集设备上下文（可能包含截图和 OCR）")
         val deviceContextStartedAt = System.currentTimeMillis()
+        diagnostics.record(diagnosticSessionId, "local_stage_started", mapOf("stage" to "device_context"))
         val deviceContextResult = runCatching { deviceContextAggregator.collect(transcript, state, diagnosticSessionId = diagnosticSessionId) }
         val deviceContextDurationMs = System.currentTimeMillis() - deviceContextStartedAt
         val deviceContext = deviceContextResult.getOrNull()
+        diagnostics.record(diagnosticSessionId, if (deviceContextResult.isSuccess) "local_stage_finished" else "local_stage_failed", mapOf("stage" to "device_context", "durationMs" to deviceContextDurationMs, "packageCount" to (deviceContext?.packages?.size ?: 0), "errorClass" to deviceContextResult.exceptionOrNull()?.javaClass?.name))
 
+        updatePlanningStage("正在整理已安装应用信息")
         val packageResolutionStartedAt = System.currentTimeMillis()
         val packages = deviceContext?.packages ?: runCatching { appInventoryRepository.getInstalledApps() }.getOrDefault(emptyList())
         val activeApp = deviceContext?.activeApp ?: runCatching { appInventoryRepository.activeAppFor(state) }.getOrNull()
         val packageResolutionDurationMs = System.currentTimeMillis() - packageResolutionStartedAt
+        diagnostics.record(diagnosticSessionId, "local_stage_finished", mapOf("stage" to "package_resolution", "durationMs" to packageResolutionDurationMs, "packageCount" to packages.size, "hasActiveApp" to (activeApp != null)))
 
         val request = RelayPlanRequest(transcript, state, packages, emptyList(), maxSteps = 4, activeApp = activeApp, deviceContext = deviceContext)
+        updatePlanningStage("正在调用本地 Qwen 模型推理")
         val planningStarted = System.currentTimeMillis()
+        diagnostics.record(diagnosticSessionId, "local_stage_started", mapOf("stage" to "qwen_inference"))
         val result = onDevicePlanner.planPreview(request)
         val localDurationMs = System.currentTimeMillis() - planningStarted
+        diagnostics.record(diagnosticSessionId, "local_stage_finished", mapOf("stage" to "qwen_inference_and_parse", "durationMs" to localDurationMs, "success" to (result is RelayCallResult.Success)))
+        updatePlanningStage("本地模型已返回，正在整理结果")
 
         return when (result) {
             is RelayCallResult.Failure -> {

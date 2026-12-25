@@ -282,9 +282,19 @@ class OnDevicePlanner(
     }
 
     suspend fun planPreview(request: RelayPlanRequest): RelayCallResult<PlanPreview> {
+        var stage = "model_prepare"
+        var stageStartedAt = System.currentTimeMillis()
+        logs.log(ActionLogType.PLANNER_STARTED, "LOCAL_QWEN_STAGE:$stage")
         return runCatching {
             ensureReady()
+            logs.log(ActionLogType.PLANNER_STARTED, "LOCAL_QWEN_STAGE:model_ready", "durationMs=${System.currentTimeMillis() - stageStartedAt}")
+            stage = "prompt_context"
+            stageStartedAt = System.currentTimeMillis()
             val promptContext = buildPromptContext(request)
+            logs.log(ActionLogType.PLANNER_STARTED, "LOCAL_QWEN_STAGE:prompt_built", "durationMs=${System.currentTimeMillis() - stageStartedAt}; contextChars=${promptContext.json.toString().length}")
+            stage = "native_inference"
+            stageStartedAt = System.currentTimeMillis()
+            logs.log(ActionLogType.PLANNER_STARTED, "LOCAL_QWEN_STAGE:native_inference_started", "maxTokens=$MAX_COMPLETION_TOKENS")
             val rawResponse = engine.generateJson(
                 systemPrompt = SYSTEM_PROMPT,
                 userPrompt = buildPlanPreviewPrompt(request, promptContext),
@@ -296,8 +306,12 @@ class OnDevicePlanner(
                 minP = MIN_P,
                 presencePenalty = PRESENCE_PENALTY
             )
+            logs.log(ActionLogType.PLANNER_STARTED, "LOCAL_QWEN_STAGE:native_inference_finished", "durationMs=${System.currentTimeMillis() - stageStartedAt}; responseChars=${rawResponse.length}")
+            stage = "json_parse"
+            stageStartedAt = System.currentTimeMillis()
             relayParser.parsePlanPreviewJson(rawResponse).also { plan ->
                 require(plan.steps.isNotEmpty()) { "On-device planner returned no steps" }
+                logs.log(ActionLogType.PLANNER_STARTED, "LOCAL_QWEN_STAGE:json_parse_finished", "durationMs=${System.currentTimeMillis() - stageStartedAt}; steps=${plan.steps.size}")
             }
         }.fold(
             onSuccess = { plan ->
@@ -306,7 +320,9 @@ class OnDevicePlanner(
             },
             onFailure = { error ->
                 updateFailureStatus("On-device planning failed")
-                RelayCallResult.Failure("On-device planning failed", errorCodeFor(error))
+                val detail = safeDiagnosticDetail(error.message)
+                logs.log(ActionLogType.ERROR, "LOCAL_QWEN_FAILURE:$stage:${error::class.java.simpleName}", "detail=$detail; elapsedMs=${System.currentTimeMillis() - stageStartedAt}")
+                RelayCallResult.Failure("On-device planning failed at $stage (${error::class.java.simpleName}): ${detail.take(120)}", errorCodeFor(error))
             }
         )
     }
