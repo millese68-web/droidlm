@@ -163,6 +163,7 @@ private fun DroidLmScreen(viewModel: DroidLmViewModel) {
     val needsOnboarding = settings.onboardingCompletedVersion < DroidLmViewModel.ONBOARDING_VERSION
 
     var showSettings by remember { mutableStateOf(false) }
+    var textCommand by remember { mutableStateOf("") }
     var micGranted by remember { mutableStateOf(hasPermission(context, Manifest.permission.RECORD_AUDIO)) }
     var notificationGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> micGranted = granted }
@@ -355,6 +356,19 @@ private fun DroidLmScreen(viewModel: DroidLmViewModel) {
 
                 item { ExecutionCard(execution.lastTranscript, execution.status, execution.lastResult) }
                 item {
+                    TextCommandCard(
+                        command = textCommand,
+                        onCommandChange = { textCommand = it },
+                        onSubmit = {
+                            val command = textCommand.trim()
+                            if (command.isNotEmpty()) {
+                                viewModel.executeTextCommand(command)
+                                textCommand = ""
+                            }
+                        }
+                    )
+                }
+                item {
                     MainControlRow(
                         listening = listening,
                         showingSettings = showSettings,
@@ -383,6 +397,31 @@ private fun DroidLmScreen(viewModel: DroidLmViewModel) {
 private fun Header() {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("DroidLM", fontSize = 38.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.SansSerif, color = DroidLmColors.Text)
+    }
+}
+
+@Composable
+private fun TextCommandCard(
+    command: String,
+    onCommandChange: (String) -> Unit,
+    onSubmit: () -> Unit
+) = DroidCard {
+    Text("Text command", fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif, fontSize = 20.sp)
+    Text(
+        "Type a command instead of speaking. Text and voice use the same action engine.",
+        color = DroidLmColors.TextMuted
+    )
+    OutlinedTextField(
+        value = command,
+        onValueChange = onCommandChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Enter a command") },
+        placeholder = { Text("For example: open Settings") },
+        minLines = 2,
+        maxLines = 4
+    )
+    Button(onClick = onSubmit, enabled = command.isNotBlank()) {
+        Text("Send")
     }
 }
 
