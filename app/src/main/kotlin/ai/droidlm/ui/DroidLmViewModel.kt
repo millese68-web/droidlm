@@ -306,6 +306,22 @@ class DroidLmViewModel(
             )
         }
     }
+    fun exportPrivacyModelToUri(uri: Uri) = viewModelScope.launch {
+        runCatching { deps.onDevicePlanner.exportModelToUri(uri) }
+            .onSuccess { deps.actionLogRepository.log(ActionLogType.ACTION_RESULT, "Local planning model exported successfully") }
+            .onFailure { error ->
+                deps.actionLogRepository.log(ActionLogType.ERROR, "Could not export local planning model: ${error.message.orEmpty().take(160)}")
+            }
+    }
+
+    fun importPrivacyModelFromUri(uri: Uri) = viewModelScope.launch {
+        runCatching { deps.onDevicePlanner.importModelFromUri(uri) }
+            .onSuccess { deps.actionLogRepository.log(ActionLogType.ACTION_RESULT, "Local planning model imported and verified successfully") }
+            .onFailure { error ->
+                deps.actionLogRepository.log(ActionLogType.ERROR, "Could not import local planning model: ${error.message.orEmpty().take(160)}")
+            }
+    }
+
     fun preparePrivacyModel() {
         deps.onDevicePlanner.prepareIfPossible()
     }

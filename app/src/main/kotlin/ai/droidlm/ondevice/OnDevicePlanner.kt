@@ -18,6 +18,7 @@ import ai.droidlm.relay.RelayClient
 import ai.droidlm.relay.RelayPlanRequest
 import android.app.ActivityManager
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.os.StatFs
 import kotlinx.coroutines.CoroutineScope
@@ -193,6 +194,91 @@ class OnDevicePlanner(
             _status.value = Status(Status.Phase.DOWNLOADED, "Local planning model downloaded. Preparing...")
         }
         ensureReady()
+    }
+
+    suspend fun exportModelToUri(uri: Uri) = withContext(Dispatchers.IO) {
+        plannerMutex.withLock {
+            require(hasVerifiedModelFile()) { "The local planning model is not available or its verification marker is invalid." }
+            require(modelFile.length() == MODEL_BYTES) { "The local planning model file size is invalid." }
+            val digest = sha256(modelFile)
+            require(digest.equals(MODEL_SHA256, ignoreCase = true)) { "The local planning model checksum is invalid. Export cancelled." }
+            context.contentResolver.openOutputStream(uri)?.use { output ->
+                modelFile.inputStream().use { input -> input.copyTo(output) }
+                output.flush()
+            } ?: throw IOException("Could not open the selected export destination.")
+            logs.log(ActionLogType.ACTION_RESULT, "Exported local planning model", "bytes=${modelFile.length()}; sha256Verified=true")
+        }
+    }
+
+    suspend fun importModelFromUri(uri: Uri) = withContext(Dispatchers.IO) {
+        plannerMutex.withLock {
+            val unsupported = unsupportedStatus()
+            if (unsupported != null) throw IOException(unsupported.message)
+            plannerRoot.mkdirs()
+            val tempFile = File(plannerRoot, "$MODEL_FILE_NAME.import")
+            val backupFile = File(plannerRoot, "$MODEL_FILE_NAME.previous")
+            tempFile.delete()
+            backupFile.delete()
+            try {
+                val digest = MessageDigest.getInstance("SHA-256")
+                var copiedBytes = 0L
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    tempFile.outputStream().use { output ->
+                        val buffer = ByteArray(256 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            copiedBytes += count.toLong()
+                            if (copiedBytes > MODEL_BYTES) throw IOException("The selected file is larger than the expected Qwen model.")
+                            digest.update(buffer, 0, count)
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                } ?: throw IOException("Could not open the selected model file.")
+                val actualSha = digest.digest().joinToString(separator = "") { byte -> "%02x".format(Locale.US, byte) }
+                require(copiedBytes == MODEL_BYTES) { "The selected model file size is incorrect." }
+                require(actualSha.equals(MODEL_SHA256, ignoreCase = true)) { "The selected file is not the expected Qwen3-1.7B-Q8_0 model (SHA-256 mismatch)." }
+
+                if (modelLoaded) {
+                    engine.unloadModel()
+                    modelLoaded = false
+                }
+                if (modelFile.exists()) {
+                    require(modelFile.renameTo(backupFile)) { "Could not safely stage the existing local model." }
+                }
+                try {
+                    require(tempFile.renameTo(modelFile)) { "Could not install the imported model file." }
+                    markerFile.writeText(MODEL_SHA256)
+                    backupFile.delete()
+                } catch (error: Throwable) {
+                    modelFile.delete()
+                    if (backupFile.exists()) backupFile.renameTo(modelFile)
+                    throw error
+                }
+                _status.value = Status(
+                    Status.Phase.DOWNLOADED,
+                    "Local planning model imported and checksum verified. Prepare it to use privacy mode.",
+                    modelDownloaded = true
+                )
+                logs.log(ActionLogType.ACTION_RESULT, "Imported local planning model", "bytes=$copiedBytes; sha256Verified=true")
+            } finally {
+                tempFile.delete()
+                if (backupFile.exists() && modelFile.exists()) backupFile.delete()
+            }
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(256 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString(separator = "") { byte -> "%02x".format(Locale.US, byte) }
     }
 
     suspend fun planPreview(request: RelayPlanRequest): RelayCallResult<PlanPreview> {

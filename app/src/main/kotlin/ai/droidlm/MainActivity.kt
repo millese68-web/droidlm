@@ -1263,6 +1263,16 @@ private fun AssistantSettingsSection(
     ) { uri ->
         uri?.let(viewModel::saveDebugLogsToUri)
     }
+    val exportPrivacyModelLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        uri?.let(viewModel::exportPrivacyModelToUri)
+    }
+    val importPrivacyModelLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let(viewModel::importPrivacyModelFromUri)
+    }
     val debugUpdateState by viewModel.debugUpdateState.collectAsState()
     val debugInstallPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -1295,7 +1305,19 @@ private fun AssistantSettingsSection(
             if (plannerStatusCanPrepare(onDevicePlannerStatus)) {
                 OutlinedButton(onClick = viewModel::preparePrivacyModel) { Text(plannerPrepareButtonLabel(onDevicePlannerStatus)) }
             }
+            if (onDevicePlannerStatus.modelDownloaded) {
+                OutlinedButton(onClick = { exportPrivacyModelLauncher.launch("Qwen3-1.7B-Q8_0.gguf") }) {
+                    Text("Export model")
+                }
+            }
+            OutlinedButton(onClick = { importPrivacyModelLauncher.launch(arrayOf("application/octet-stream", "application/gzip", "*/*")) }) {
+                Text("Import model")
+            }
         }
+        Text(
+            "Export the verified model before installing a differently signed test build. After installing it, use Import model to restore the file; SHA-256 is checked before the local copy is replaced.",
+            color = DroidLmColors.TextMuted
+        )
 
         Text("Help & logs", fontWeight = FontWeight.SemiBold)
         ToggleRow("Save troubleshooting logs", settings.debugLoggingEnabled, viewModel::updateDebugLogging)
