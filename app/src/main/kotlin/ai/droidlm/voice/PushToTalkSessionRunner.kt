@@ -71,6 +71,8 @@ internal class PushToTalkSessionRunner(
                 val specific = causes.firstOrNull { cause ->
                     cause is java.net.UnknownHostException ||
                         cause is java.net.SocketTimeoutException ||
+                        cause is java.net.ConnectException ||
+                        cause is java.net.NoRouteToHostException ||
                         cause is javax.net.ssl.SSLException ||
                         cause.message?.contains("HTTP ", ignoreCase = true) == true ||
                         cause.message?.contains("checksum", ignoreCase = true) == true ||
