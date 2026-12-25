@@ -84,8 +84,22 @@ internal class PushToTalkSessionRunner(
                         "The Chinese speech model download timed out. Check network stability and try Talk again."
                     is javax.net.ssl.SSLException ->
                         "A secure connection to the Chinese speech model server failed (TLS/SSL). Check network filtering or certificates."
-                    else -> specific?.message
-                        ?: "Chinese offline speech model download or installation failed. Check the network and try Talk again."
+                    is java.net.ConnectException ->
+                        "Could not connect to the Chinese speech model server: ${specific.message ?: "connection refused"}. Check network access and try again."
+                    is java.net.NoRouteToHostException ->
+                        "The network has no route to the Chinese speech model server: ${specific.message ?: "no route to host"}."
+                    else -> {
+                        val rootCause = causes.firstOrNull { it !is ChineseSpeechModelDownloadException }
+                        val detail = specific?.message ?: rootCause?.message
+                        when {
+                            !detail.isNullOrBlank() ->
+                                "Chinese speech model download/install error: ${detail.take(240)}"
+                            rootCause != null ->
+                                "Chinese speech model download/install failed (${rootCause.javaClass.simpleName}). Open diagnostics for the underlying error."
+                            else ->
+                                "Chinese offline speech model download or installation failed. Check the network and try Talk again."
+                        }
+                    }
                 }
             }
             causes.any { it.message?.contains("Microphone permission", ignoreCase = true) == true } ->
