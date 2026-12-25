@@ -57,10 +57,26 @@ internal class PushToTalkSessionRunner(
             if (!cancelled) {
                 deps.overlayRuntime.showNotice(
                     title = "Command failed",
-                    details = "Push-to-talk failed. Check local diagnostics for the error category.",
+                    details = pushToTalkFailureDetails(error),
                     kind = OverlayNoticeKind.ERROR
                 )
             }
+        }
+    }
+
+    private fun pushToTalkFailureDetails(error: Throwable): String {
+        val causes = generateSequence(error) { it.cause }.toList()
+        return when {
+            causes.any { it is ChineseSpeechModelDownloadException } ->
+                "Chinese offline speech model download or installation failed. Check the internet connection, then press Talk again. The model is kept locally after a successful download."
+            causes.any { it.message?.contains("Microphone permission", ignoreCase = true) == true } ->
+                "Microphone permission is required. Allow DroidLM to use the microphone in Android app settings."
+            causes.any { it.message?.contains("could not start microphone recording", ignoreCase = true) == true } ->
+                "Android could not start microphone recording. Close other apps using the microphone and try again."
+            causes.any { it.message?.contains("unsupported offline speech language", ignoreCase = true) == true } ->
+                "This language is not supported by the installed offline speech models."
+            else ->
+                "Local speech recognition failed (${error.cause?.javaClass?.simpleName ?: error.javaClass.simpleName}). Try Talk again."
         }
     }
 
