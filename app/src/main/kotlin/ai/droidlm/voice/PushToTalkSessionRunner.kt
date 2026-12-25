@@ -67,8 +67,27 @@ internal class PushToTalkSessionRunner(
     private fun pushToTalkFailureDetails(error: Throwable): String {
         val causes = generateSequence(error) { it.cause }.toList()
         return when {
-            causes.any { it is ChineseSpeechModelDownloadException } ->
-                "Chinese offline speech model download or installation failed. Check the internet connection, then press Talk again. The model is kept locally after a successful download."
+            causes.any { it is ChineseSpeechModelDownloadException } -> {
+                val specific = causes.firstOrNull { cause ->
+                    cause is java.net.UnknownHostException ||
+                        cause is java.net.SocketTimeoutException ||
+                        cause is javax.net.ssl.SSLException ||
+                        cause.message?.contains("HTTP ", ignoreCase = true) == true ||
+                        cause.message?.contains("checksum", ignoreCase = true) == true ||
+                        cause.message?.contains("archive", ignoreCase = true) == true ||
+                        cause.message?.contains("install", ignoreCase = true) == true
+                }
+                when (specific) {
+                    is java.net.UnknownHostException ->
+                        "Cannot resolve the Chinese speech model download server (DNS). Change network or DNS settings and try again."
+                    is java.net.SocketTimeoutException ->
+                        "The Chinese speech model download timed out. Check network stability and try Talk again."
+                    is javax.net.ssl.SSLException ->
+                        "A secure connection to the Chinese speech model server failed (TLS/SSL). Check network filtering or certificates."
+                    else -> specific?.message
+                        ?: "Chinese offline speech model download or installation failed. Check the network and try Talk again."
+                }
+            }
             causes.any { it.message?.contains("Microphone permission", ignoreCase = true) == true } ->
                 "Microphone permission is required. Allow DroidLM to use the microphone in Android app settings."
             causes.any { it.message?.contains("could not start microphone recording", ignoreCase = true) == true } ->

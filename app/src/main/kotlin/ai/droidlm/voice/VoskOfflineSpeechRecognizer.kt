@@ -25,6 +25,7 @@ import java.io.ByteArrayOutputStream
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -1064,22 +1065,55 @@ open class VoskOfflineSpeechRecognizer(
                 archive.delete()
                 partialArchive.delete()
                 diagnostics.record(null, "vosk_chinese_model_download_started", mapOf("model" to CHINESE_MODEL_NAME, "expectedBytes" to CHINESE_MODEL_BYTES))
-                val connection = (URL(CHINESE_MODEL_URL).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 20_000
-                    readTimeout = 30_000
-                    instanceFollowRedirects = true
-                    requestMethod = "GET"
-                    setRequestProperty("User-Agent", "DroidLM-OfflineSpeech/1.0")
-                }
-                try {
-                    val responseCode = connection.responseCode
-                    require(responseCode in 200..299) { "Chinese speech model server returned HTTP $responseCode." }
-                    connection.inputStream.use { input ->
-                        FileOutputStream(partialArchive).use { output -> input.copyTo(output, 128 * 1024) }
+                var downloadError: Exception? = null
+                for (attempt in 1..3) {
+                    partialArchive.delete()
+                    val connection = (URL(CHINESE_MODEL_URL).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 60_000
+                        readTimeout = 90_000
+                        instanceFollowRedirects = true
+                        requestMethod = "GET"
+                        setRequestProperty("User-Agent", "DroidLM-OfflineSpeech/1.0")
                     }
-                } finally {
-                    connection.disconnect()
+                    try {
+                        val responseCode = connection.responseCode
+                        if (responseCode !in 200..299) {
+                            throw IOException("Chinese speech model server returned HTTP $responseCode.")
+                        }
+                        connection.inputStream.use { input ->
+                            FileOutputStream(partialArchive).use { output -> input.copyTo(output, 128 * 1024) }
+                        }
+                        downloadError = null
+                        diagnostics.record(
+                            null,
+                            "vosk_chinese_model_download_attempt_succeeded",
+                            mapOf("model" to CHINESE_MODEL_NAME, "attempt" to attempt, "bytes" to partialArchive.length())
+                        )
+                        break
+                    } catch (error: Exception) {
+                        downloadError = error
+                        partialArchive.delete()
+                        diagnostics.record(
+                            null,
+                            "vosk_chinese_model_download_attempt_failed",
+                            mapOf(
+                                "model" to CHINESE_MODEL_NAME,
+                                "attempt" to attempt,
+                                "maxAttempts" to 3,
+                                "errorClass" to error::class.java.name,
+                                "message" to error.message
+                            )
+                        )
+                        val retryable = error is IOException &&
+                            (error !is java.net.ProtocolException) &&
+                            (error.message?.contains("HTTP 4", ignoreCase = true) != true)
+                        if (!retryable || attempt == 3) throw error
+                        Thread.sleep(1_000L * attempt)
+                    } finally {
+                        connection.disconnect()
+                    }
                 }
+                downloadError?.let { throw it }
                 val actualSha256 = sha256(partialArchive)
                 require(actualSha256.equals(CHINESE_MODEL_SHA256, ignoreCase = true)) {
                     "Chinese speech model checksum verification failed."
